@@ -43,18 +43,19 @@ desde la raíz del repo) antes de usar la base de datos.
 
 ## Scripts
 
-| Comando                | Descripción                                       |
-| ---------------------- | ------------------------------------------------- |
-| `npm run dev`          | Servidor de desarrollo en http://localhost:3000   |
-| `npm run build`        | Build de producción                               |
-| `npm run start`        | Servir el build de producción                     |
-| `npm run lint`         | ESLint                                            |
-| `npm run lint:fix`     | ESLint con arreglos automáticos                   |
-| `npm run format`       | Formatear con Prettier                            |
-| `npm run format:check` | Verificar formato sin escribir                    |
-| `npm run db:push`      | `prisma db push` — sincroniza el schema con la BD |
-| `npm run db:generate`  | `prisma generate` — genera el cliente tipado      |
-| `npm run db:studio`    | Prisma Studio (UI para explorar datos)            |
+| Comando                 | Descripción                                                      |
+| ----------------------- | ---------------------------------------------------------------- |
+| `npm run dev`           | Servidor de desarrollo en http://localhost:3000                  |
+| `npm run build`         | Build de producción                                              |
+| `npm run start`         | Servir el build de producción                                    |
+| `npm run lint`          | ESLint                                                           |
+| `npm run lint:fix`      | ESLint con arreglos automáticos                                  |
+| `npm run format`        | Formatear con Prettier                                           |
+| `npm run format:check`  | Verificar formato sin escribir                                   |
+| `npm run db:push`       | `prisma db push` — sincroniza el schema con la BD                |
+| `npm run db:generate`   | `prisma generate` — genera el cliente tipado                     |
+| `npm run db:studio`     | Prisma Studio (UI para explorar datos)                           |
+| `npm run db:seed`       | `ts-node prisma/seed.ts` — carga datos de prueba (usuarios, etc.) |
 
 ## Estructura
 
@@ -65,7 +66,7 @@ transportweb/                    (raíz del repo)
 ├── eslint.config.mjs            # ESLint 9 flat config (Next + Prettier)
 ├── Idea.txt                     # Briefing funcional del portal
 ├── prisma/
-│   └── schema.prisma            # Generator + datasource (sin modelos todavía)
+│   └── schema.prisma            # Modelos: Usuario, Grupo, GrupoAprobador, Transportista, Ticket
 └── src/
     ├── app/                     # App Router (layout, page, globals.css)
     └── lib/
@@ -74,20 +75,32 @@ transportweb/                    (raíz del repo)
 
 ## Estado de la base de datos
 
-`prisma/schema.prisma` contiene únicamente el `generator` y el `datasource`. Por eso:
+`prisma/schema.prisma` define los siguientes modelos:
 
-- `npx prisma db push` responde **“The database is already in sync with the Prisma schema.”**
-- `npx prisma generate` avisa que no hay modelos definidos — es esperado y dejará de ocurrir
-  en cuanto se agreguen los primeros modelos.
+- **Usuario** — `id`, `email` (unique), `nombre`, `password?` (opcional, hasheado con bcrypt), `rol` (`NORMAL` | `APROBADOR` | `ADMIN`), `grupoId?`, relaciones a tickets y grupos.
+- **Grupo** — Agrupa usuarios normales; se asigna a uno o más aprobadores.
+- **GrupoAprobador** — Relación N:M entre `Grupo` y `Usuario` (aprobador), con `delegadoId?` para delegación temporal.
+- **Transportista** — Empresa de transporte (`nombre`, `mail`, `contactoMail`, `contactoTel`).
+- **Ticket** — `id` autoincremental, creador, transportista, `origen`, `destino`, `fechaHora`, `motivo`, `observaciones?`, `estado` (`PENDIENTE` | `ACEPTADO` | `DENEGADO`), `motivoRechazo?`, `aprobadorId?`.
 
-### Modelos planificados (aún no implementados)
+### Autenticación: contraseña temporal + compatibilidad SSO
 
-Según `Idea.txt`, el esquema necesitará:
+- El campo `password` es **opcional (`String?`)** para permitir futuro login por **SSO (Google/Microsoft/NextAuth)** — usuarios SSO no tendrán password.
+- Para desarrollo y pruebas, el seed (`npm run db:seed`) crea 5 usuarios con contraseña **hasheada con bcrypt (costo 10)**:
+  - `admin@example.com` — ADMIN
+  - `aprobador@example.com` — APROBADOR
+  - `user1@example.com`, `user2@example.com` — NORMAL
+  - Todos con `password123` (hasheado).
+- En el login real (cuando se implemente) la validación será `bcrypt.compare(input, user.password)`.
 
-- `User` con `role` (`USER` | `APPROVER` | `ADMIN`)
-- `TransportCompany` (nombre, mail de recepción de tickets, mail y teléfono de soporte)
-- `Ticket` (número autogenerado, usuario, empresa, origen, destino, fecha/hora, motivo, observaciones, estado, motivo de rechazo)
-- Relaciones de asignación usuario → aprobador, y mecanismo de **delegación** de grupos
+### Modelos implementados vs planificados
+
+| Modelo | Estado |
+| ------ | ------ |
+| `Usuario`, `Grupo`, `GrupoAprobador`, `Transportista`, `Ticket` | ✅ Implementados y migrados |
+| Delegación de grupos (`delegadoId`) | ✅ En schema, pendiente UI/lógica |
+| Envío de mails automáticos | ⏳ Pendiente |
+| Dashboard por rol + filtros | ⏳ Pendiente |
 
 ## Seguridad (Next.js 15)
 

@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
@@ -10,17 +11,19 @@ async function main() {
   await prisma.usuario.deleteMany();
   await prisma.grupo.deleteMany();
 
+  const hashPassword = async (plain: string) => bcrypt.hash(plain, 10);
+
   // Create Group
   const grupo = await prisma.grupo.create({
     data: { nombre: 'Grupo de Prueba' },
   });
 
   // Create Admin
-  const admin = await prisma.usuario.create({
+  await prisma.usuario.create({
     data: {
       email: 'admin@example.com',
       nombre: 'Administrador',
-      password: 'password123',
+      password: await hashPassword('password123'),
       rol: 'ADMIN',
     },
   });
@@ -30,7 +33,7 @@ async function main() {
     data: {
       email: 'aprobador@example.com',
       nombre: 'Aprobador',
-      password: 'password123',
+      password: await hashPassword('password123'),
       rol: 'APROBADOR',
     },
   });
@@ -48,7 +51,7 @@ async function main() {
     data: {
       email: 'user1@example.com',
       nombre: 'Usuario 1',
-      password: 'password123',
+      password: await hashPassword('password123'),
       rol: 'NORMAL',
       grupoId: grupo.id,
     },
@@ -58,7 +61,7 @@ async function main() {
     data: {
       email: 'user2@example.com',
       nombre: 'Usuario 2',
-      password: 'password123',
+      password: await hashPassword('password123'),
       rol: 'NORMAL',
       grupoId: grupo.id,
     },

@@ -23,17 +23,17 @@ enum EstadoTicket {
 }
 
 model Usuario {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  nombre    String
-  password  String
-  rol       Rol
-  grupoId   String?
-  grupo     Grupo?   @relation("UsuarioGrupo", fields: [grupoId], references: [id])
-  
-  ticketsCreados Ticket[] @relation("TicketCreador")
+  id       String  @id @default(cuid())
+  email    String  @unique
+  nombre   String
+  password String?
+  rol      Rol
+  grupoId  String?
+  grupo    Grupo?  @relation("UsuarioGrupo", fields: [grupoId], references: [id])
+
+  ticketsCreados   Ticket[] @relation("TicketCreador")
   ticketsAprobados Ticket[] @relation("TicketAprobador")
-  
+
   gruposAprobados GrupoAprobador[] @relation("AprobadorGrupo")
   delegaciones    GrupoAprobador[] @relation("DelegadoGrupo")
 
@@ -42,55 +42,57 @@ model Usuario {
 }
 
 model Grupo {
-  id        String   @id @default(cuid())
-  nombre    String
-  usuarios  Usuario[] @relation("UsuarioGrupo")
+  id          String           @id @default(cuid())
+  nombre      String
+  usuarios    Usuario[]        @relation("UsuarioGrupo")
   aprobadores GrupoAprobador[]
-  
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model GrupoAprobador {
-  id          String  @id @default(cuid())
+  id          String   @id @default(cuid())
   grupoId     String
-  grupo       Grupo   @relation(fields: [grupoId], references: [id])
+  grupo       Grupo    @relation(fields: [grupoId], references: [id])
   aprobadorId String
-  aprobador   Usuario @relation("AprobadorGrupo", fields: [aprobadorId], references: [id])
+  aprobador   Usuario  @relation("AprobadorGrupo", fields: [aprobadorId], references: [id])
   delegadoId  String?
   delegado    Usuario? @relation("DelegadoGrupo", fields: [delegadoId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([grupoId, aprobadorId])
 }
 
 model Transportista {
-  id          String   @id @default(cuid())
-  nombre      String
-  mail        String
+  id           String   @id @default(cuid())
+  nombre       String
+  mail         String
   contactoMail String
   contactoTel  String
-  tickets     Ticket[]
+  tickets      Ticket[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model Ticket {
-  id              Int      @id @default(autoincrement())
+  id              Int           @id @default(autoincrement())
   creadorId       String
-  creador         Usuario  @relation("TicketCreador", fields: [creadorId], references: [id])
+  creador         Usuario       @relation("TicketCreador", fields: [creadorId], references: [id])
   transportistaId String
   transportista   Transportista @relation(fields: [transportistaId], references: [id])
   origen          String
   destino         String
-  fechaHora      DateTime
+  fechaHora       DateTime
   motivo          String
   observaciones   String?
-  estado          EstadoTicket @default(PENDIENTE)
+  estado          EstadoTicket  @default(PENDIENTE)
   motivoRechazo   String?
   aprobadorId     String?
-  aprobador       Usuario? @relation("TicketAprobador", fields: [aprobadorId], references: [id])
+  aprobador       Usuario?      @relation("TicketAprobador", fields: [aprobadorId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
