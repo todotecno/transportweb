@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { esDesarrollo } from '@/lib/auth';
 import { Rol } from '@prisma/client';
 import DevLoginForm from './DevLoginForm';
+import DbErrorBanner from './DbErrorBanner';
 
 async function getUsuariosPorRol() {
   const [normal, aprobador, admin] = await Promise.all([
@@ -37,11 +38,37 @@ export default async function DevLoginPage() {
     );
   }
 
-  const { normal, aprobador, admin } = await getUsuariosPorRol();
+  let data;
+  try {
+    data = await getUsuariosPorRol();
+  } catch {
+    // DB no disponible: mostrar página con error
+    return (
+      <main className="flex min-h-screen items-center justify-center p-8 bg-gray-50">
+        <div className="w-full max-w-md bg-white rounded-xl shadow-lg p-8">
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold text-gray-900">TransportWeb</h1>
+            <p className="mt-2 text-gray-600">Database no disponible</p>
+          </div>
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <p className="font-medium">Error de conexión</p>
+            <p className="mt-1">
+              No se pudo conectar a la base de datos. Verifica que Postgres está corriendo
+              (<code className="bg-red-100 px-1">docker compose up -d</code>) y recarga la página.
+            </p>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const { normal, aprobador, admin } = data;
 
   return (
     <main className="flex min-h-screen items-center justify-center p-8 bg-gray-50">
       <div className="w-full max-w-md bg-white rounded-xl shadow-lg p-8">
+        <DbErrorBanner />
+
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900">TransportWeb</h1>
           <p className="mt-2 text-gray-600">Login de desarrollo - Selecciona un usuario</p>

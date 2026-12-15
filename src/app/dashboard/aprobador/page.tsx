@@ -1,43 +1,7 @@
 import { getSesionActual } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardAprobadorClient from './DashboardAprobadorClient';
-
-async function getTransportistas() {
-  return prisma.transportista.findMany({
-    select: { id: true, nombre: true },
-    orderBy: { nombre: 'asc' },
-  });
-}
-
-/** Tickets propios del aprobador (pestaña "Mi transporte", como el dashboard normal) */
-async function getTicketsPropios(creadorId: string) {
-  return prisma.ticket.findMany({
-    where: { creadorId },
-    select: {
-      id: true,
-      numero: true,
-      creadorId: true,
-      transportistaId: true,
-      origen: true,
-      origenLat: true,
-      origenLng: true,
-      destino: true,
-      destinoLat: true,
-      destinoLng: true,
-      fechaHora: true,
-      motivo: true,
-      observaciones: true,
-      estado: true,
-      motivoRechazo: true,
-      aprobadorId: true,
-      createdAt: true,
-      updatedAt: true,
-      transportista: { select: { nombre: true } },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
-}
 
 /**
  * Tickets PENDIENTE de los usuarios cuyo grupo tiene a este usuario (o a
@@ -96,17 +60,21 @@ export default async function DashboardAprobadorPage() {
     redirect('/dev-login');
   }
 
-  const [transportistas, ticketsPropios, pendientes] = await Promise.all([
-    getTransportistas(),
-    getTicketsPropios(sesion.id),
-    getTicketsPendientesRevisar(sesion.id),
-  ]);
+  let pendientes: Awaited<ReturnType<typeof getTicketsPendientesRevisar>> = [];
+
+  try {
+    pendientes = await getTicketsPendientesRevisar(sesion.id);
+  } catch (error) {
+    // DB no disponible: redirigir al login con aviso
+    if (esErrorDBNoDisponible(error)) {
+      redirect('/dev-login?error=db');
+    }
+    throw error;
+  }
 
   return (
     <DashboardAprobadorClient
       initialPendientes={pendientes}
-      transportistas={transportistas}
-      ticketsPropios={ticketsPropios}
       usuarioNombre={sesion.nombre}
       usuarioRol={sesion.rol}
     />

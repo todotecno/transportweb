@@ -1,5 +1,5 @@
 import { getSesionActual } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardUsuarioClient from './DashboardUsuarioClient';
 
@@ -50,10 +50,21 @@ export default async function DashboardUsuarioPage() {
     redirect('/dev-login');
   }
 
-  const [transportistas, tickets] = await Promise.all([
-    getTransportistas(),
-    getTicketsUsuario(sesion.id),
-  ]);
+  let transportistas: { id: string; nombre: string }[] = [];
+  let tickets: Awaited<ReturnType<typeof getTicketsUsuario>> = [];
+
+  try {
+    [transportistas, tickets] = await Promise.all([
+      getTransportistas(),
+      getTicketsUsuario(sesion.id),
+    ]);
+  } catch (error) {
+    // DB no disponible: redirigir al login con aviso
+    if (esErrorDBNoDisponible(error)) {
+      redirect('/dev-login?error=db');
+    }
+    throw error;
+  }
 
   return (
     <DashboardUsuarioClient

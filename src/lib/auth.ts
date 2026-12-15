@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { prisma } from '@/lib/prisma';
+import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import type { Rol } from '@prisma/client';
 
 export type SesionUsuario = {
@@ -101,26 +101,36 @@ export async function getSesionActual(): Promise<SesionUsuario | null> {
   if (!userId || !signature) return null;
   if (!(await verificarFirma(userId, signature))) return null;
 
-  const usuario = await prisma.usuario.findUnique({
-    where: { id: userId },
-    select: {
-      id: true,
-      email: true,
-      nombre: true,
-      rol: true,
-      grupoId: true,
-    },
-  });
+  try {
+    const usuario = await prisma.usuario.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        nombre: true,
+        rol: true,
+        grupoId: true,
+      },
+    });
 
-  if (!usuario) return null;
+    if (!usuario) return null;
 
-  return {
-    id: usuario.id,
-    email: usuario.email,
-    nombre: usuario.nombre,
-    rol: usuario.rol,
-    grupoId: usuario.grupoId,
-  };
+    return {
+      id: usuario.id,
+      email: usuario.email,
+      nombre: usuario.nombre,
+      rol: usuario.rol,
+      grupoId: usuario.grupoId,
+    };
+  } catch (error) {
+    // DB no disponible: retornar null para no bloquear el bootup.
+    // La siguiente petición reintenta la conexión.
+    if (esErrorDBNoDisponible(error)) {
+      console.warn('[auth] Database no disponible. Retrying on next request.');
+      return null;
+    }
+    throw error;
+  }
 }
 
 /**

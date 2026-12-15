@@ -5,6 +5,7 @@ import { Ticket, Transportista } from '@prisma/client';
 import dynamic from 'next/dynamic';
 import AddressAutocomplete from './AddressAutocomplete';
 import DateTimeInput from './DateTimeInput';
+import DashboardNav from '@/components/DashboardNav';
 
 // MapPicker solo en cliente (Leaflet usa window)
 const MapPicker = dynamic(() => import('./MapPicker'), { ssr: false });
@@ -14,12 +15,6 @@ interface DashboardUsuarioClientProps {
   initialTickets: (Ticket & { transportista: { nombre: string }; numero: number })[];
   usuarioNombre: string;
   usuarioRol: 'NORMAL' | 'APROBADOR' | 'ADMIN';
-  /**
-   * Cuando es true el componente se renderiza dentro de otro layout
-   * (p. ej. la pestaña "Mi transporte" del dashboard aprobador) y
-   * oculta su header y el fondo de página completa.
-   */
-  embedded?: boolean;
 }
 
 type EstadoTicket = 'PENDIENTE' | 'ACEPTADO' | 'DENEGADO';
@@ -48,7 +43,6 @@ export default function DashboardUsuarioClient({
   initialTickets,
   usuarioNombre,
   usuarioRol,
-  embedded = false,
 }: DashboardUsuarioClientProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -125,6 +119,7 @@ export default function DashboardUsuarioClient({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
+        credentials: 'include',
       });
 
       if (!response.ok) {
@@ -180,9 +175,11 @@ export default function DashboardUsuarioClient({
   };
 
   return (
-    <div className={embedded ? '' : 'min-h-screen bg-gray-50'}>
+    <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      {!embedded && (
+      {usuarioRol === 'APROBADOR' || usuarioRol === 'ADMIN' ? (
+        <DashboardNav usuarioNombre={usuarioNombre} usuarioRol={usuarioRol} />
+      ) : (
         <header className="border-b bg-white shadow-sm">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex h-16 items-center justify-between">
@@ -194,7 +191,10 @@ export default function DashboardUsuarioClient({
                 <span className="text-sm text-gray-600">
                   {usuarioNombre} <span className="text-gray-400">({usuarioRol})</span>
                 </span>
-                <a href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
+                <a
+                  href="/dev-login"
+                  className="text-sm text-gray-500 hover:text-gray-700"
+                >
                   Cambiar usuario
                 </a>
               </div>

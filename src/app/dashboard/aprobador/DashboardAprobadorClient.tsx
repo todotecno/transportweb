@@ -1,8 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Ticket } from '@prisma/client';
-import DashboardUsuarioClient from '../usuario/DashboardUsuarioClient';
+import DashboardNav from '@/components/DashboardNav';
 
 // Shape de los tickets pendientes a revisar (select del server component)
 export interface TicketRevisar {
@@ -28,13 +27,9 @@ export interface TicketRevisar {
 
 interface DashboardAprobadorClientProps {
   initialPendientes: TicketRevisar[];
-  transportistas: { id: string; nombre: string }[];
-  ticketsPropios: (Ticket & { transportista: { nombre: string }; numero: number })[];
   usuarioNombre: string;
   usuarioRol: 'APROBADOR' | 'ADMIN';
 }
-
-type Taba = 'revision' | 'transporte';
 
 const formatFecha = (fecha: string | Date) => {
   return new Date(fecha).toLocaleString('es-ES', {
@@ -62,12 +57,9 @@ function Fila({ etiqueta, valor }: { etiqueta: string; valor: React.ReactNode })
 
 export default function DashboardAprobadorClient({
   initialPendientes,
-  transportistas,
-  ticketsPropios,
   usuarioNombre,
   usuarioRol,
 }: DashboardAprobadorClientProps) {
-  const [taba, setTaba] = useState<Taba>('revision');
   const [ticketsPendientes, setTicketsPendientes] = useState(initialPendientes);
   const [detalleTicket, setDetalleTicket] = useState<TicketRevisar | null>(null);
   const [rechazoTicket, setRechazoTicket] = useState<TicketRevisar | null>(null);
@@ -154,25 +146,8 @@ export default function DashboardAprobadorClient({
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="border-b bg-white shadow-sm">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
-            <div className="flex items-center gap-4">
-              <h1 className="text-xl font-bold text-gray-900">TransportWeb</h1>
-              <span className="text-sm text-gray-500">/ Dashboard Aprobador</span>
-            </div>
-            <div className="flex items-center gap-4">
-              <span className="text-sm text-gray-600">
-                {usuarioNombre} <span className="text-gray-400">({usuarioRol})</span>
-              </span>
-              <a href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
-                Cambiar usuario
-              </a>
-            </div>
-          </div>
-        </div>
-      </header>
+      {/* Navbar compartida */}
+      <DashboardNav usuarioNombre={usuarioNombre} usuarioRol={usuarioRol} />
 
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -182,40 +157,8 @@ export default function DashboardAprobadorClient({
           </div>
         )}
 
-        {/* Pestañas */}
-        <div className="mb-6 flex border-b border-gray-200">
-          <button
-            type="button"
-            onClick={() => setTaba('revision')}
-            className={`-mb-px border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
-              taba === 'revision'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-            }`}
-          >
-            Revisión
-            {ticketsPendientes.length > 0 && (
-              <span className="ml-2 inline-flex items-center justify-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-                {ticketsPendientes.length}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTaba('transporte')}
-            className={`-mb-px border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
-              taba === 'transporte'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-            }`}
-          >
-            Mi transporte
-          </button>
-        </div>
-
         {/* Pestaña Revisión */}
-        {taba === 'revision' && (
-          <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
+        <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
             {ticketsPendientes.length === 0 ? (
               <div className="p-12 text-center">
                 <svg
@@ -315,18 +258,7 @@ export default function DashboardAprobadorClient({
               </div>
             )}
           </div>
-        )}
 
-        {/* Pestaña Mi transporte (componente del Checkpoint 3) */}
-        {taba === 'transporte' && (
-          <DashboardUsuarioClient
-            embedded
-            initialTransportistas={transportistas}
-            initialTickets={ticketsPropios}
-            usuarioNombre={usuarioNombre}
-            usuarioRol={usuarioRol}
-          />
-        )}
       </main>
 
       {/* Modal - Detalle del ticket */}
