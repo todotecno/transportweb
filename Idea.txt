@@ -17,6 +17,11 @@ Este ticket va a contener la siguiente información:
 7) Observaciones (opcional)
 Al generar el ticket este se presenta al dashboard aprobador correspondiente.
 
+Dashboard administración:
+2 partes:
+1- Puede ver los todos los tickets aprobados
+2- AVM empresas de transporte: Modificar añadir o cambiar
+
 Dashboard Aprobador:
 Este tiene 2 partes:
 1- Revisión de tickets:
@@ -27,16 +32,11 @@ Al aceptarlos el ticket y la data se manda a la empresa de transporte, atraves d
 Dashboard Admin:
 Lo mismo que el anterior pero con una tercer parte:
 Resumen del mes: Muestra un resumen de todos los tickets aceptados del mes. Incluye cantidad de pedidos. También hay un botón para ver todos los tickets del mes, este se abre en una pestaña aparte y tiene opciones de filtrado (estado, distancia, usuario, etc).
-AVM (agragar, ver, modificar) usuarios: Puede ver todos los usuarios, sus roles y puede modificarlos.
+AVM(agragar, ver, modificar) usuarios: Puede ver todos los usuarios, sus roles y puede modificarlos.
 AVM transportistas: Agregar nuevas empresas de transporte(formulario para completar: -Nombre -Mail(a donde va el automatizado) -Contacto(mail soporte y n° de soporte))
 
 Cada vez que se mande apruebe, rechaze o se cree un ticket el aprobador como el usuario se le manda un mail automatizado con los detalles, el estado y un link para revisarlo en la web.
 Los usuarios normales se agrupan y se asignan a un aprobador(o más). El aprobador puede delegar su grupo a otra persona (por si se va a de vacaciones por ejemplo). También el Admin puede delegar seleccionando un grupo y añadiendo a un aprobador.
 
 
-
-
-
-
-HS:
-VI
+HS: VIII

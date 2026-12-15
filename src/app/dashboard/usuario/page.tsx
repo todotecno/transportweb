@@ -27,7 +27,8 @@ export default async function DashboardUsuarioPage() {
     redirect('/dev-login');
   }
 
-  if (sesion.rol !== 'NORMAL' && sesion.rol !== 'APROBADOR') {
+  // NORMAL, APROBADOR y ADMIN pueden acceder (el dashboard admin incluye funciones de usuario)
+  if (sesion.rol !== 'NORMAL' && sesion.rol !== 'APROBADOR' && sesion.rol !== 'ADMIN') {
     redirect('/dev-login');
   }
 

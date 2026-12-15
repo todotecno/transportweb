@@ -5,7 +5,11 @@ import { getSesionActual } from '@/lib/auth';
 interface CreateTicketBody {
   transportistaId: string;
   origen: string;
+  origenLat?: number | null;
+  origenLng?: number | null;
   destino: string;
+  destinoLat?: number | null;
+  destinoLng?: number | null;
   fechaHora: string; // ISO string
   motivo: string;
   observaciones?: string;
@@ -20,7 +24,11 @@ function validarTicket(body: unknown): body is CreateTicketBody {
     typeof b.destino === 'string' && b.destino.trim().length > 0 &&
     typeof b.fechaHora === 'string' && !isNaN(Date.parse(b.fechaHora)) &&
     typeof b.motivo === 'string' && b.motivo.trim().length > 0 &&
-    (b.observaciones === undefined || typeof b.observaciones === 'string')
+    (b.observaciones === undefined || typeof b.observaciones === 'string') &&
+    (b.origenLat === undefined || b.origenLat === null || typeof b.origenLat === 'number') &&
+    (b.origenLng === undefined || b.origenLng === null || typeof b.origenLng === 'number') &&
+    (b.destinoLat === undefined || b.destinoLat === null || typeof b.destinoLat === 'number') &&
+    (b.destinoLng === undefined || b.destinoLng === null || typeof b.destinoLng === 'number')
   );
 }
 
@@ -28,11 +36,10 @@ async function encontrarAprobador(grupoId: string | null): Promise<string | null
   if (!grupoId) return null;
 
   // Buscar GrupoAprobador activo para este grupo
+  // Orden determinístico: por createdAt asc (el primero asignado)
   const grupoAprobador = await prisma.grupoAprobador.findFirst({
-    where: {
-      grupoId,
-      // Si hay delegado, usar el delegado; si no, el aprobador titular
-    },
+    where: { grupoId },
+    orderBy: { createdAt: 'asc' },
     select: {
       aprobadorId: true,
       delegadoId: true,
@@ -82,10 +89,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'No autenticado' }, { status: 401 });
     }
 
-    // Solo usuarios NORMAL y APROBADOR pueden crear tickets
-    if (sesion.rol === 'ADMIN') {
-      return NextResponse.json({ message: 'Los administradores no pueden crear tickets' }, { status: 403 });
-    }
+    // Usuarios NORMAL, APROBADOR y ADMIN pueden crear tickets
+    // (El dashboard admin incluye las funciones de aprobador + usuario)
 
     const body = await request.json();
 
@@ -102,7 +107,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Empresa de transporte no encontrada' }, { status: 404 });
     }
 
-    // Encontrar aprobador asignado al grupo del usuario
+    // Encontrar aprobador asignado al grupo del usuario (si tiene grupo)
     const aprobadorId = await encontrarAprobador(sesion.grupoId);
 
     // Crear el ticket
@@ -111,7 +116,11 @@ export async function POST(request: NextRequest) {
         creadorId: sesion.id,
         transportistaId: body.transportistaId,
         origen: body.origen.trim(),
+        origenLat: body.origenLat ?? null,
+        origenLng: body.origenLng ?? null,
         destino: body.destino.trim(),
+        destinoLat: body.destinoLat ?? null,
+        destinoLng: body.destinoLng ?? null,
         fechaHora: new Date(body.fechaHora),
         motivo: body.motivo.trim(),
         observaciones: body.observaciones?.trim() || null,

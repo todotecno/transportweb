@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma';
-import { crearSesionDev, esDesarrollo } from '@/lib/auth';
-import { redirect } from 'next/navigation';
+import { esDesarrollo } from '@/lib/auth';
 import { Rol } from '@prisma/client';
+import DevLoginForm from './DevLoginForm';
 
 async function getUsuariosPorRol() {
   const [normal, aprobador, admin] = await Promise.all([
@@ -45,55 +45,29 @@ export default async function DevLoginPage() {
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900">TransportWeb</h1>
           <p className="mt-2 text-gray-600">Login de desarrollo - Selecciona un usuario</p>
-          <p className="mt-1 text-sm text-amber-600 font-medium">Solo disponible en desarrollo</p>
+          <p className="mt-1 text-sm text-amber-600 font-medium">Solo disponible en desarrollo (NODE_ENV=development)</p>
         </div>
 
-        <div className="space-y-3">
-          {[
-            { usuario: admin, label: 'Administrador', color: 'bg-purple-600 hover:bg-purple-700', badge: 'ADMIN' },
-            { usuario: aprobador, label: 'Aprobador', color: 'bg-blue-600 hover:bg-blue-700', badge: 'APROBADOR' },
-            { usuario: normal, label: 'Usuario Normal', color: 'bg-green-600 hover:bg-green-700', badge: 'NORMAL' },
-          ].map(({ usuario, label, color, badge }) => (
-            usuario ? (
-              <form
-                key={usuario.id}
-                action={async (formData: FormData) => {
-                  'use server';
-                  const userId = formData.get('userId') as string;
-                  await crearSesionDev(userId);
-                  redirect('/dashboard/usuario');
-                }}
-                className="w-full"
-              >
-                <button
-                  type="submit"
-                  name="userId"
-                  value={usuario.id}
-                  className={`w-full ${color} text-white font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-between`}
-                >
-                  <div className="text-left">
-                    <p className="font-semibold">{usuario.nombre}</p>
-                    <p className="text-xs opacity-90">{usuario.email}</p>
-                  </div>
-                  <span className="bg-white/20 px-2 py-0.5 rounded text-xs font-bold">{badge}</span>
-                </button>
-              </form>
-            ) : (
-              <div key={`missing-${label}`} className="text-center text-gray-400 py-3 bg-gray-100 rounded-lg">
-                No hay usuario {label.toLowerCase()} sembrado
-              </div>
-            )
-          ))}
-        </div>
+        <DevLoginForm
+          usuarios={[
+            admin,
+            aprobador,
+            normal,
+          ].filter(Boolean)}
+        />
 
         <div className="mt-6 p-4 bg-gray-50 rounded-lg text-sm text-gray-600">
-          <p className="font-medium mb-2">Credenciales de prueba (password: <code className="bg-gray-200 px-1">password123</code>)</p>
+          <p className="font-medium mb-2">Usuarios de prueba (seed):</p>
           <ul className="space-y-1 text-left">
             <li><code className="bg-gray-200 px-1">admin@example.com</code> — ADMIN</li>
             <li><code className="bg-gray-200 px-1">aprobador@example.com</code> — APROBADOR</li>
             <li><code className="bg-gray-200 px-1">user1@example.com</code> — NORMAL</li>
             <li><code className="bg-gray-200 px-1">user2@example.com</code> — NORMAL</li>
           </ul>
+          <p className="mt-3 text-xs text-gray-500">
+            <strong>Nota:</strong> No hay validación de contraseña en este login de desarrollo.
+            La cookie se firma con un secreto de desarrollo. En producción se usará NextAuth/SSO.
+          </p>
         </div>
       </div>
     </main>

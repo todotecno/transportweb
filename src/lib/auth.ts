@@ -11,16 +11,51 @@ export type SesionUsuario = {
 };
 
 const SESION_COOKIE_NAME = 'dev-session-user-id';
+const SESION_SIGNATURE_COOKIE_NAME = 'dev-session-sig';
+
+/**
+ * Verifica si estamos en entorno de desarrollo.
+ */
+export function esDesarrollo(): boolean {
+  return process.env.NODE_ENV === 'development';
+}
+
+/**
+ * Firma simple para la cookie (solo desarrollo).
+ * En producción esto se reemplaza por NextAuth/JWT real.
+ */
+function firmarCookie(userId: string): string {
+  // Firma simple: userId + secret (solo para desarrollo)
+  const secret = process.env.DEV_SESSION_SECRET || 'dev-secret-change-in-production';
+  // Usamos una "firma" simple basada en hash - en dev es suficiente
+  let hash = 0;
+  const str = userId + secret;
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash = hash & hash;
+  }
+  return hash.toString(16);
+}
+
+function verificarFirma(userId: string, signature: string): boolean {
+  return firmarCookie(userId) === signature;
+}
 
 /**
  * Obtiene la sesión actual leyendo la cookie httpOnly.
  * Solo funciona en entorno de desarrollo (dev-login).
+ * Fuera de desarrollo devuelve null.
  */
 export async function getSesionActual(): Promise<SesionUsuario | null> {
+  if (!esDesarrollo()) return null;
+
   const cookieStore = await cookies();
   const userId = cookieStore.get(SESION_COOKIE_NAME)?.value;
+  const signature = cookieStore.get(SESION_SIGNATURE_COOKIE_NAME)?.value;
 
-  if (!userId) return null;
+  if (!userId || !signature) return null;
+  if (!verificarFirma(userId, signature)) return null;
 
   const usuario = await prisma.usuario.findUnique({
     where: { id: userId },
@@ -46,30 +81,41 @@ export async function getSesionActual(): Promise<SesionUsuario | null> {
 
 /**
  * Crea la cookie de sesión httpOnly para el usuario dado.
- * Solo usar en desarrollo (/dev-login).
+ * Solo funciona en desarrollo. Fuera de desarrollo no hace nada.
  */
-export async function crearSesionDev(userId: string) {
+export async function crearSesionDev(userId: string): Promise<boolean> {
+  if (!esDesarrollo()) return false;
+
   const cookieStore = await cookies();
+  const signature = firmarCookie(userId);
+
   cookieStore.set(SESION_COOKIE_NAME, userId, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: false, // en dev puede ser false
     sameSite: 'lax',
     maxAge: 60 * 60 * 24 * 30, // 30 días
     path: '/',
   });
+
+  cookieStore.set(SESION_SIGNATURE_COOKIE_NAME, signature, {
+    httpOnly: true,
+    secure: false,
+    sameSite: 'lax',
+    maxAge: 60 * 60 * 24 * 30,
+    path: '/',
+  });
+
+  return true;
 }
 
 /**
  * Elimina la cookie de sesión (logout).
+ * Solo funciona en desarrollo.
  */
-export async function destruirSesionDev() {
+export async function destruirSesionDev(): Promise<void> {
+  if (!esDesarrollo()) return;
+
   const cookieStore = await cookies();
   cookieStore.delete(SESION_COOKIE_NAME);
-}
-
-/**
- * Verifica si estamos en entorno de desarrollo.
- */
-export function esDesarrollo(): boolean {
-  return process.env.NODE_ENV === 'development';
+  cookieStore.delete(SESION_SIGNATURE_COOKIE_NAME);
 }

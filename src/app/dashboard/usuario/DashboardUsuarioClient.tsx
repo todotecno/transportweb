@@ -2,13 +2,18 @@
 
 import { useState, FormEvent, ChangeEvent } from 'react';
 import { Ticket, Transportista } from '@prisma/client';
-import MapPicker from './MapPicker';
+import dynamic from 'next/dynamic';
+import AddressAutocomplete from './AddressAutocomplete';
+import DateTimeInput from './DateTimeInput';
+
+// MapPicker solo en cliente (Leaflet usa window)
+const MapPicker = dynamic(() => import('./MapPicker'), { ssr: false });
 
 interface DashboardUsuarioClientProps {
   initialTransportistas: Pick<Transportista, 'id' | 'nombre'>[];
   initialTickets: (Ticket & { transportista: { nombre: string } })[];
   usuarioNombre: string;
-  usuarioRol: 'NORMAL' | 'APROBADOR';
+  usuarioRol: 'NORMAL' | 'APROBADOR' | 'ADMIN';
 }
 
 type EstadoTicket = 'PENDIENTE' | 'ACEPTADO' | 'DENEGADO';
@@ -19,6 +24,19 @@ const estadoConfig: Record<EstadoTicket, { label: string; className: string }> =
   DENEGADO: { label: 'Denegado', className: 'bg-red-100 text-red-800' },
 };
 
+interface FormData {
+  transportistaId: string;
+  origen: string;
+  origenLat: number | null;
+  origenLng: number | null;
+  destino: string;
+  destinoLat: number | null;
+  destinoLng: number | null;
+  fechaHora: string;
+  motivo: string;
+  observaciones: string;
+}
+
 export default function DashboardUsuarioClient({
   initialTransportistas,
   initialTickets,
@@ -28,15 +46,19 @@ export default function DashboardUsuarioClient({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [tickets, setTickets] = useState(initialTickets);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<FormData>({
     transportistaId: '',
     origen: '',
+    origenLat: null,
+    origenLng: null,
     destino: '',
+    destinoLat: null,
+    destinoLng: null,
     fechaHora: '',
     motivo: '',
     observaciones: '',
   });
-  const [errors, setErrors] = useState<Partial<typeof formData>>({});
+  const [errors, setErrors] = useState<Partial<FormData>>({});
   const [mapMode, setMapMode] = useState<'origen' | 'destino' | null>(null);
 
   const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -47,8 +69,18 @@ export default function DashboardUsuarioClient({
     }
   };
 
+  const handleAddressSelect = (field: 'origen' | 'destino', address: string, lat: number, lng: number) => {
+    setFormData(prev => ({
+      ...prev,
+      [field]: address,
+      [`${field}Lat`]: lat,
+      [`${field}Lng`]: lng,
+    }));
+    setErrors(prev => ({ ...prev, [field]: undefined }));
+  };
+
   const validateForm = (): boolean => {
-    const newErrors: Partial<typeof formData> = {};
+    const newErrors: Partial<FormData> = {};
     if (!formData.transportistaId) newErrors.transportistaId = 'Selecciona una empresa de transporte';
     if (!formData.origen.trim()) newErrors.origen = 'El origen es obligatorio';
     if (!formData.destino.trim()) newErrors.destino = 'El destino es obligatorio';
@@ -81,7 +113,11 @@ export default function DashboardUsuarioClient({
       setFormData({
         transportistaId: '',
         origen: '',
+        origenLat: null,
+        origenLng: null,
         destino: '',
+        destinoLat: null,
+        destinoLng: null,
         fechaHora: '',
         motivo: '',
         observaciones: '',
@@ -99,8 +135,7 @@ export default function DashboardUsuarioClient({
 
   const handleMapSelect = (coords: { lat: number; lng: number; address: string }) => {
     if (mapMode) {
-      setFormData(prev => ({ ...prev, [mapMode]: coords.address }));
-      setErrors(prev => ({ ...prev, [mapMode]: undefined }));
+      handleAddressSelect(mapMode, coords.address, coords.lat, coords.lng);
     }
     setMapMode(null);
   };
@@ -241,83 +276,81 @@ export default function DashboardUsuarioClient({
                     name="transportistaId"
                     value={formData.transportistaId}
                     onChange={handleChange}
-                    className={`w-full px-3 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${errors.transportistaId ? 'border-red-500' : 'border-gray-300'}`}
+                    className={`w-full px-3 py-2 border rounded-lg shadow-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${errors.transportistaId ? 'border-red-500' : 'border-gray-300'}`}
                   >
                     <option value="">Selecciona una empresa</option>
                     {initialTransportistas.map(t => (
-                      <option key={t.id} value={t.id}>{t.nombre}</option>
+                      <option key={t.id} value={t.id} className="text-gray-900 bg-white">{t.nombre}</option>
                     ))}
                   </select>
                   {errors.transportistaId && <p className="mt-1 text-sm text-red-600">{errors.transportistaId}</p>}
                 </div>
 
-                {/* Origen con mapa */}
-                <div>
-                  <label htmlFor="origen" className="block text-sm font-medium text-gray-700 mb-1">
-                    Origen <span className="text-red-500">*</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      id="origen"
-                      name="origen"
-                      value={formData.origen}
-                      onChange={handleChange}
-                      placeholder="Escribe o selecciona en el mapa"
-                      className={`flex-1 px-3 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${errors.origen ? 'border-red-500' : 'border-gray-300'}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => openMapPicker('origen')}
-                      className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      🗺️ Mapa
-                    </button>
-                  </div>
-                  {errors.origen && <p className="mt-1 text-sm text-red-600">{errors.origen}</p>}
+                {/* Origen con autocompletado y mapa */}
+                <AddressAutocomplete
+                  label="Origen"
+                  required
+                  value={formData.origen}
+                  onChange={value => handleChange({ target: { name: 'origen', value } } as ChangeEvent<HTMLInputElement>)}
+                  onSelect={(address, lat, lng) => handleAddressSelect('origen', address, lat, lng)}
+                  placeholder="Escribe una dirección o usa el mapa"
+                  error={errors.origen}
+                />
+
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    onClick={() => openMapPicker('origen')}
+                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition-colors whitespace-nowrap text-sm"
+                  >
+                    🗺️ Seleccionar en mapa
+                  </button>
+                  {formData.origenLat && formData.origenLng && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      Coordenadas: {Number(formData.origenLat).toFixed(6)}, {Number(formData.origenLng).toFixed(6)}
+                    </p>
+                  )}
                 </div>
 
-                {/* Destino con mapa */}
-                <div>
-                  <label htmlFor="destino" className="block text-sm font-medium text-gray-700 mb-1">
-                    Destino <span className="text-red-500">*</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      id="destino"
-                      name="destino"
-                      value={formData.destino}
-                      onChange={handleChange}
-                      placeholder="Escribe o selecciona en el mapa"
-                      className={`flex-1 px-3 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${errors.destino ? 'border-red-500' : 'border-gray-300'}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => openMapPicker('destino')}
-                      className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      🗺️ Mapa
-                    </button>
-                  </div>
-                  {errors.destino && <p className="mt-1 text-sm text-red-600">{errors.destino}</p>}
+                {/* Destino con autocompletado y mapa */}
+                <AddressAutocomplete
+                  label="Destino"
+                  required
+                  value={formData.destino}
+                  onChange={value => handleChange({ target: { name: 'destino', value } } as ChangeEvent<HTMLInputElement>)}
+                  onSelect={(address, lat, lng) => handleAddressSelect('destino', address, lat, lng)}
+                  placeholder="Escribe una dirección o usa el mapa"
+                  error={errors.destino}
+                />
+
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    onClick={() => openMapPicker('destino')}
+                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition-colors whitespace-nowrap text-sm"
+                  >
+                    🗺️ Seleccionar en mapa
+                  </button>
+                  {formData.destinoLat && formData.destinoLng && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      Coordenadas: {Number(formData.destinoLat).toFixed(6)}, {Number(formData.destinoLng).toFixed(6)}
+                    </p>
+                  )}
                 </div>
 
-                {/* Fecha/Hora */}
-                <div>
-                  <label htmlFor="fechaHora" className="block text-sm font-medium text-gray-700 mb-1">
-                    Fecha y Hora <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="datetime-local"
-                    id="fechaHora"
-                    name="fechaHora"
-                    value={formData.fechaHora}
-                    onChange={handleChange}
-                    className={`w-full px-3 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${errors.fechaHora ? 'border-red-500' : 'border-gray-300'}`}
-                  />
-                  {errors.fechaHora && <p className="mt-1 text-sm text-red-600">{errors.fechaHora}</p>}
-                </div>
+                {/* Fecha/Hora con selector Día / Mes / Año y 24h */}
+                <DateTimeInput
+                  label="Fecha y Hora"
+                  required
+                  value={formData.fechaHora}
+                  onChange={(val) => {
+                    setFormData(prev => ({ ...prev, fechaHora: val }));
+                    if (errors.fechaHora) {
+                      setErrors(prev => ({ ...prev, fechaHora: undefined }));
+                    }
+                  }}
+                  error={errors.fechaHora}
+                />
 
                 {/* Motivo */}
                 <div>
@@ -331,7 +364,7 @@ export default function DashboardUsuarioClient({
                     onChange={handleChange}
                     rows={3}
                     placeholder="Describe el motivo del traslado"
-                    className={`w-full px-3 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${errors.motivo ? 'border-red-500' : 'border-gray-300'}`}
+                    className={`w-full px-3 py-2 border rounded-lg shadow-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${errors.motivo ? 'border-red-500' : 'border-gray-300'}`}
                   />
                   {errors.motivo && <p className="mt-1 text-sm text-red-600">{errors.motivo}</p>}
                 </div>
@@ -348,7 +381,7 @@ export default function DashboardUsuarioClient({
                     onChange={handleChange}
                     rows={2}
                     placeholder="Información adicional..."
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   />
                 </div>
 

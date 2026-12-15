@@ -85,7 +85,11 @@ model Ticket {
   transportistaId String
   transportista   Transportista @relation(fields: [transportistaId], references: [id])
   origen          String
+  origenLat       Float?
+  origenLng       Float?
   destino         String
+  destinoLat      Float?
+  destinoLng      Float?
   fechaHora       DateTime
   motivo          String
   observaciones   String?
