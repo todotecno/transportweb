@@ -26,7 +26,11 @@ export async function POST(request: NextRequest) {
 
     const ok = await crearSesionDev(userId);
     if (!ok) {
-      return NextResponse.json({ message: 'No se pudo crear la sesión' }, { status: 500 });
+      // Falló porque no hay DEV_SESSION_SECRET válido
+      return NextResponse.json(
+        { message: 'DEV_SESSION_SECRET no configurado en .env (mínimo 32 caracteres). Ver .env.example' },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({ success: true, redirect: '/dashboard/usuario' });

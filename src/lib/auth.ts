@@ -13,6 +13,9 @@ export type SesionUsuario = {
 const SESION_COOKIE_NAME = 'dev-session-user-id';
 const SESION_SIGNATURE_COOKIE_NAME = 'dev-session-sig';
 
+// Track if we've already warned about missing/invalid secret (avoid log spam)
+let devSecretWarned = false;
+
 /**
  * Verifica si estamos en entorno de desarrollo.
  */
@@ -22,7 +25,7 @@ export function esDesarrollo(): boolean {
 
 /**
  * Obtiene y valida el secreto de desarrollo.
- * En desarrollo: retorna el secreto si existe y tiene ≥32 chars, o null con warning.
+ * En desarrollo: retorna el secreto si existe y tiene ≥32 chars, o null con warning (una sola vez).
  * En producción: siempre null (se usa NextAuth).
  */
 function getDevSecret(): string | null {
@@ -30,11 +33,17 @@ function getDevSecret(): string | null {
 
   const secret = process.env.DEV_SESSION_SECRET;
   if (!secret) {
-    console.warn('[auth] DEV_SESSION_SECRET no configurado en .env. Dev login deshabilitado.');
+    if (!devSecretWarned) {
+      console.warn('[auth] DEV_SESSION_SECRET no configurado en .env. Dev login deshabilitado. Ver .env.example');
+      devSecretWarned = true;
+    }
     return null;
   }
   if (secret.length < 32) {
-    console.warn('[auth] DEV_SESSION_SECRET demasiado corto (mínimo 32 caracteres). Dev login deshabilitado.');
+    if (!devSecretWarned) {
+      console.warn('[auth] DEV_SESSION_SECRET demasiado corto (mínimo 32 caracteres). Dev login deshabilitado.');
+      devSecretWarned = true;
+    }
     return null;
   }
   return secret;
