@@ -178,3 +178,28 @@ export async function destruirSesionDev(): Promise<void> {
   cookieStore.delete(SESION_COOKIE_NAME);
   cookieStore.delete(SESION_SIGNATURE_COOKIE_NAME);
 }
+
+/**
+ * Lee y verifica la cookie de sesión dev desde la petición entrante, SIN
+ * consultar la BD. Usada por proxy.ts para redirigir peticiones sin sesión.
+ * Retorna el userId si la firma es válida; null en cualquier otro caso.
+ */
+export async function getUserIdSesionDev(request: Request): Promise<string | null> {
+  if (!esDesarrollo()) return null;
+  if (!getDevSecret()) return null;
+
+  const cookieHeader = request.headers.get('cookie') ?? '';
+  const valores = new Map<string, string>();
+  for (const parte of cookieHeader.split(';')) {
+    const [clave, ...resto] = parte.trim().split('=');
+    if (clave && resto.length > 0) {
+      valores.set(decodeURIComponent(clave), decodeURIComponent(resto.join('=')));
+    }
+  }
+
+  const userId = valores.get(SESION_COOKIE_NAME);
+  const signature = valores.get(SESION_SIGNATURE_COOKIE_NAME);
+  if (!userId || !signature) return null;
+
+  return (await verificarFirma(userId, signature)) ? userId : null;
+}

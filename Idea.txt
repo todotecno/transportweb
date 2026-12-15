@@ -3,6 +3,7 @@ La website tiene un login incial (SSO de Google/Microsoft): desde ahí 3 tipos d
 Usuario normal: Este usuario tiene acceso al dashboard normal.
 Usuario aprobador: Este usuario tiene acceso al dashboard aprobador.
 Usuario Admin: Este usuario tiene acceso al dashboard completo.
+Usuario Management: Este usuario tiene acceso al dashboard administración.
 
 Dashboard normal:
 Tiene un botón de requerir transporte, y un panel con los transportes previos, agendados y sus estados (aceptado/denegado)
@@ -39,4 +40,4 @@ Cada vez que se mande apruebe, rechaze o se cree un ticket el aprobador como el 
 Los usuarios normales se agrupan y se asignan a un aprobador(o más). El aprobador puede delegar su grupo a otra persona (por si se va a de vacaciones por ejemplo). También el Admin puede delegar seleccionando un grupo y añadiendo a un aprobador.
 
 
-HS: X
+HS: XI

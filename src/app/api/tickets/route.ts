@@ -39,23 +39,28 @@ function validarTicket(body: unknown): body is CreateTicketBody {
 }
 
 async function encontrarAprobador(grupoId: string | null): Promise<string | null> {
-  if (!grupoId) return null;
+  // 1) Ticket de grupo: el responsable es el aprobador titular.
+  //    El delegado hereda la visibilidad de los tickets del grupo completo
+  //    (ver dashboard/aprobador), pero no pasa a ser el responsable: se evita
+  //    así la inconsistencia de asignar el ticket a quien no lo gestiona.
+  if (grupoId) {
+    const grupoAprobador = await prisma.grupoAprobador.findFirst({
+      where: { grupoId },
+      orderBy: { createdAt: 'asc' },
+      select: { aprobadorId: true },
+    });
+    if (grupoAprobador) return grupoAprobador.aprobadorId;
+  }
 
-  // Buscar GrupoAprobador activo para este grupo
-  // Orden determinístico: por createdAt asc (el primero asignado)
-  const grupoAprobador = await prisma.grupoAprobador.findFirst({
-    where: { grupoId },
+  // 2) Usuario sin grupo, o grupo sin aprobador: el ticket cae en la bandeja
+  //    de un ADMIN (los admins ven todos los tickets pendientes, incluidos
+  //    los de usuarios sin grupo), que puede resolverlo o reasignarlo.
+  const admin = await prisma.usuario.findFirst({
+    where: { rol: 'ADMIN' },
     orderBy: { createdAt: 'asc' },
-    select: {
-      aprobadorId: true,
-      delegadoId: true,
-    },
+    select: { id: true },
   });
-
-  if (!grupoAprobador) return null;
-
-  // Prioridad: delegado > aprobador titular
-  return grupoAprobador.delegadoId ?? grupoAprobador.aprobadorId;
+  return admin?.id ?? null;
 }
 
 async function enviarMailCreacion(ticket: {
@@ -111,7 +116,13 @@ export async function POST(request: NextRequest) {
     // Usuarios NORMAL, APROBADOR y ADMIN pueden crear tickets
     // (El dashboard admin incluye las funciones de aprobador + usuario)
 
-    const body = await request.json();
+    // Body: parseo tolerante (JSON inválido → 400, no 500)
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ message: 'El cuerpo de la petición no es JSON válido' }, { status: 400 });
+    }
 
     if (!validarTicket(body)) {
       return NextResponse.json({ message: 'Datos de ticket inválidos' }, { status: 400 });
@@ -153,23 +164,30 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Disparar envío de mail (placeholder)
-    await enviarMailCreacion({
-      id: ticket.id,
-      creadorNombre: ticket.creador.nombre,
-      creadorEmail: ticket.creador.email,
-      transportistaNombre: ticket.transportista.nombre,
-      transportistaMail: ticket.transportista.mail,
-      aprobadorNombre: ticket.aprobador?.nombre,
-      aprobadorEmail: ticket.aprobador?.email,
-      origen: ticket.origen,
-      destino: ticket.destino,
-      fechaHora: ticket.fechaHora,
-      motivo: ticket.motivo,
-      observaciones: ticket.observaciones ?? undefined,
-    });
+    // Disparar envío de mail (placeholder). El mail es un efecto secundario:
+    // si falla, no invalida la creación del ticket (ya quedó en BD).
+    let mailOk = true;
+    try {
+      await enviarMailCreacion({
+        id: ticket.id,
+        creadorNombre: ticket.creador.nombre,
+        creadorEmail: ticket.creador.email,
+        transportistaNombre: ticket.transportista.nombre,
+        transportistaMail: ticket.transportista.mail,
+        aprobadorNombre: ticket.aprobador?.nombre,
+        aprobadorEmail: ticket.aprobador?.email,
+        origen: ticket.origen,
+        destino: ticket.destino,
+        fechaHora: ticket.fechaHora,
+        motivo: ticket.motivo,
+        observaciones: ticket.observaciones ?? undefined,
+      });
+    } catch (mailError) {
+      mailOk = false;
+      console.error(`[tickets] No se pudo enviar el mail de creación del ticket #${ticket.id}:`, mailError);
+    }
 
-    return NextResponse.json(ticket, { status: 201 });
+    return NextResponse.json({ ...ticket, mailOk }, { status: 201 });
   } catch (error) {
     console.error('Error al crear ticket:', error);
     return NextResponse.json({ message: 'Error interno del servidor' }, { status: 500 });

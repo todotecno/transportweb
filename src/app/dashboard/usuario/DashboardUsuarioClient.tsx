@@ -161,7 +161,7 @@ export default function DashboardUsuarioClient({
   };
 
   const formatFecha = (fecha: string | Date) => {
-    return new Date(fecha).toLocaleString('es-ES', {
+    return new Date(fecha).toLocaleString('es-AR', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -191,10 +191,7 @@ export default function DashboardUsuarioClient({
                 <span className="text-sm text-gray-600">
                   {usuarioNombre} <span className="text-gray-400">({usuarioRol})</span>
                 </span>
-                <a
-                  href="/dev-login"
-                  className="text-sm text-gray-500 hover:text-gray-700"
-                >
+                <a href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
                   Cambiar usuario
                 </a>
               </div>
@@ -283,12 +280,17 @@ export default function DashboardUsuarioClient({
                       <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
                         {ticket.transportista.nombre}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-4">
+                      <td className="px-6 py-4">
                         <span
                           className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${estadoConfig[ticket.estado].className}`}
                         >
                           {estadoConfig[ticket.estado].label}
                         </span>
+                        {ticket.estado === 'DENEGADO' && ticket.motivoRechazo && (
+                          <p className="mt-1 max-w-xs text-xs text-red-600">
+                            Motivo: {ticket.motivoRechazo}
+                          </p>
+                        )}
                       </td>
                     </tr>
                   ))}

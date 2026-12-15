@@ -40,7 +40,7 @@ export async function enviarMailTicket(payload: MailTicketPayload): Promise<void
   }
   console.log('  → Trayecto:', payload.resumen.trayecto);
   console.log('  → Empresa:', payload.resumen.empresa);
-  console.log('  → Fecha:', payload.resumen.fechaHora.toLocaleString('es-ES'));
+  console.log('  → Fecha:', payload.resumen.fechaHora.toLocaleString('es-AR'));
   console.log('  → Motivo:', payload.resumen.motivo);
   if (payload.resumen.observaciones) {
     console.log('  → Obs:', payload.resumen.observaciones);

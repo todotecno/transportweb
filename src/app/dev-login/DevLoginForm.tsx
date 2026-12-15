@@ -2,24 +2,36 @@
 
 import { useState, FormEvent } from 'react';
 
-interface DevUsuario {
+export interface DevUsuario {
   id: string;
   email: string;
   nombre: string;
   rol: 'NORMAL' | 'APROBADOR' | 'ADMIN';
 }
 
-interface DevLoginFormProps {
-  usuarios: Array<DevUsuario | null>;
+export interface DevUsuariosPorRol {
+  admin: DevUsuario[];
+  aprobador: DevUsuario[];
+  normal: DevUsuario[];
 }
 
-const rolConfig: Record<'NORMAL' | 'APROBADOR' | 'ADMIN', { label: string; color: string }> = {
+interface DevLoginFormProps {
+  usuariosPorRol: DevUsuariosPorRol;
+}
+
+const rolConfig: Record<DevUsuario['rol'], { label: string; color: string }> = {
   NORMAL: { label: 'Usuario Normal', color: 'bg-green-600 hover:bg-green-700' },
   APROBADOR: { label: 'Aprobador', color: 'bg-blue-600 hover:bg-blue-700' },
   ADMIN: { label: 'Administrador', color: 'bg-purple-600 hover:bg-purple-700' },
 };
 
-export default function DevLoginForm({ usuarios }: DevLoginFormProps) {
+const secciones: Array<{ clave: keyof DevUsuariosPorRol; titulo: string }> = [
+  { clave: 'admin', titulo: 'Administradores' },
+  { clave: 'aprobador', titulo: 'Aprobadores' },
+  { clave: 'normal', titulo: 'Usuarios' },
+];
+
+export default function DevLoginForm({ usuariosPorRol }: DevLoginFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
 
@@ -41,8 +53,8 @@ export default function DevLoginForm({ usuarios }: DevLoginFormProps) {
           window.location.assign(data.redirect);
         }
       } else {
-        const err = await res.json();
-        setError(err.message || 'Error al iniciar sesión');
+        const err = await res.json().catch(() => null);
+        setError(err?.message || 'Error al iniciar sesión');
       }
     } catch {
       setError('Error de red al iniciar sesión');
@@ -59,31 +71,41 @@ export default function DevLoginForm({ usuarios }: DevLoginFormProps) {
         </div>
       )}
 
-      <div className="space-y-3">
-        {usuarios.map((usuario) => {
-          if (!usuario) return null;
+      {secciones.map(({ clave, titulo }) => {
+        const usuarios = usuariosPorRol[clave];
+        if (usuarios.length === 0) return null;
 
-          const config = rolConfig[usuario.rol];
+        return (
+          <div key={clave} className="space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">{titulo}</p>
+            {usuarios.map((usuario) => {
+              const config = rolConfig[usuario.rol];
 
-          return (
-            <form key={usuario.id} onSubmit={(e) => handleLogin(e, usuario.id)} className="w-full">
-              <button
-                type="submit"
-                disabled={loadingUserId === usuario.id}
-                className={`w-full ${config.color} flex items-center justify-between rounded-lg px-4 py-3 font-medium text-white transition-colors disabled:opacity-50`}
-              >
-                <div className="text-left">
-                  <p className="font-semibold">{usuario.nombre}</p>
-                  <p className="text-xs opacity-90">{usuario.email}</p>
-                </div>
-                <span className="rounded bg-white/20 px-2 py-0.5 text-xs font-bold">
-                  {loadingUserId === usuario.id ? 'Ingresando...' : config.label.toUpperCase()}
-                </span>
-              </button>
-            </form>
-          );
-        })}
-      </div>
+              return (
+                <form
+                  key={usuario.id}
+                  onSubmit={(e) => handleLogin(e, usuario.id)}
+                  className="w-full"
+                >
+                  <button
+                    type="submit"
+                    disabled={loadingUserId === usuario.id}
+                    className={`w-full ${config.color} flex items-center justify-between rounded-lg px-4 py-3 font-medium text-white transition-colors disabled:opacity-50`}
+                  >
+                    <div className="text-left">
+                      <p className="font-semibold">{usuario.nombre}</p>
+                      <p className="text-xs opacity-90">{usuario.email}</p>
+                    </div>
+                    <span className="rounded bg-white/20 px-2 py-0.5 text-xs font-bold">
+                      {loadingUserId === usuario.id ? 'Ingresando...' : config.label.toUpperCase()}
+                    </span>
+                  </button>
+                </form>
+              );
+            })}
+          </div>
+        );
+      })}
     </>
   );
 }

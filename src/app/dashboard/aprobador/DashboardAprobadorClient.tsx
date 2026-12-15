@@ -32,13 +32,25 @@ interface DashboardAprobadorClientProps {
 }
 
 const formatFecha = (fecha: string | Date) => {
-  return new Date(fecha).toLocaleString('es-ES', {
+  return new Date(fecha).toLocaleString('es-AR', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
+};
+
+/** Clases del badge de estado según el estado del ticket */
+const claseBadgeEstado = (estado: TicketRevisar['estado']) => {
+  switch (estado) {
+    case 'ACEPTADO':
+      return 'bg-green-100 text-green-800';
+    case 'DENEGADO':
+      return 'bg-red-100 text-red-800';
+    default:
+      return 'bg-amber-100 text-amber-800';
+  }
 };
 
 const formatTrayecto = (origen: string, destino: string) => `${origen} → ${destino}`;
@@ -78,7 +90,7 @@ export default function DashboardAprobadorClient({
   const resolverTicket = async (
     ticket: TicketRevisar,
     payload: { estado: 'ACEPTADO' | 'DENEGADO'; motivoRechazo?: string }
-  ) => {
+  ): Promise<boolean> => {
     setExito(null);
     setEnviando(true);
     try {
@@ -90,27 +102,31 @@ export default function DashboardAprobadorClient({
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const data = await response.json().catch(() => null);
         throw new Error(
-          error.message || `Error al resolver el ticket #${formatoNumero(ticket.numero)}`
+          data?.message ||
+            `Error al resolver el ticket #${formatoNumero(ticket.numero)} (HTTP ${response.status})`
         );
       }
 
       // El ticket ya no está pendiente: se retira de la lista
       setTicketsPendientes((prev) => prev.filter((t) => t.id !== ticket.id));
+      return true;
     } catch (error) {
+      // El fallo se comunica al llamador (que evita el mensaje de éxito y
+      // conserva los modales abiertos) y se alerta al usuario
       alert(error instanceof Error ? error.message : 'Error al resolver el ticket');
+      return false;
     } finally {
       setEnviando(false);
     }
   };
 
-  const aceptar = (ticket: TicketRevisar) => {
-    resolverTicket(ticket, { estado: 'ACEPTADO' }).then(() => {
-      setExito(
-        `Ticket #${formatoNumero(ticket.numero)} aceptado. Se envió el mail a ${ticket.transportista.nombre}.`
-      );
-    });
+  const aceptar = async (ticket: TicketRevisar) => {
+    const ok = await resolverTicket(ticket, { estado: 'ACEPTADO' });
+    if (ok) {
+      setExito(`Ticket #${formatoNumero(ticket.numero)} aceptado. La resolución quedó registrada.`);
+    }
   };
 
   const abrirRechazo = (ticket: TicketRevisar) => {
@@ -125,7 +141,7 @@ export default function DashboardAprobadorClient({
     setMotivoError(null);
   };
 
-  const confirmarRechazo = (e: React.FormEvent) => {
+  const confirmarRechazo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rechazoTicket) return;
 
@@ -135,13 +151,17 @@ export default function DashboardAprobadorClient({
     }
 
     const ticket = rechazoTicket;
-    resolverTicket(ticket, {
+    const ok = await resolverTicket(ticket, {
       estado: 'DENEGADO',
       motivoRechazo: motivoRechazo.trim(),
-    }).then(() => {
-      cerrarRechazo();
-      setExito(`Ticket #${formatoNumero(ticket.numero)} rechazado.`);
     });
+    if (ok) {
+      cerrarRechazo();
+      setExito(
+        `Ticket #${formatoNumero(ticket.numero)} rechazado. El motivo quedó registrado en el ticket.`
+      );
+    }
+    // Si falló: el modal y el motivo escrito permanecen intactos para reintentar
   };
 
   return (
@@ -159,106 +179,105 @@ export default function DashboardAprobadorClient({
 
         {/* Pestaña Revisión */}
         <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
-            {ticketsPendientes.length === 0 ? (
-              <div className="p-12 text-center">
-                <svg
-                  className="mx-auto h-12 w-12 text-gray-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <h3 className="mt-2 text-sm font-medium text-gray-900">
-                  No hay tickets pendientes de revisión
-                </h3>
-                <p className="mt-1 text-sm text-gray-500">
-                  Los tickets pendientes de los usuarios de tus grupos aparecerán acá.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                        N° Ticket
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                        Usuario
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                        Trayecto
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                        Fecha / Hora
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                        Empresa
-                      </th>
-                      <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
-                        Acciones
-                      </th>
+          {ticketsPendientes.length === 0 ? (
+            <div className="p-12 text-center">
+              <svg
+                className="mx-auto h-12 w-12 text-gray-400"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+              <h3 className="mt-2 text-sm font-medium text-gray-900">
+                No hay tickets pendientes de revisión
+              </h3>
+              <p className="mt-1 text-sm text-gray-500">
+                Los tickets pendientes de los usuarios de tus grupos aparecerán acá.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                      N° Ticket
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                      Usuario
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                      Trayecto
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                      Fecha / Hora
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                      Empresa
+                    </th>
+                    <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
+                      Acciones
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 bg-white">
+                  {ticketsPendientes.map((ticket) => (
+                    <tr key={ticket.id} className="hover:bg-gray-50">
+                      <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">
+                        #{formatoNumero(ticket.numero)}
+                      </td>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
+                        {ticket.creador.nombre}
+                      </td>
+                      <td className="max-w-xs truncate px-6 py-4 text-sm text-gray-600">
+                        {formatTrayecto(ticket.origen, ticket.destino)}
+                      </td>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
+                        {formatFecha(ticket.fechaHora)}
+                      </td>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
+                        {ticket.transportista.nombre}
+                      </td>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setDetalleTicket(ticket)}
+                            className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200"
+                          >
+                            Ver detalle
+                          </button>
+                          <button
+                            type="button"
+                            disabled={enviando}
+                            onClick={() => aceptar(ticket)}
+                            className="rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:opacity-50"
+                          >
+                            Aceptar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={enviando}
+                            onClick={() => abrirRechazo(ticket)}
+                            className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+                          >
+                            Rechazar
+                          </button>
+                        </div>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200 bg-white">
-                    {ticketsPendientes.map((ticket) => (
-                      <tr key={ticket.id} className="hover:bg-gray-50">
-                        <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">
-                          #{formatoNumero(ticket.numero)}
-                        </td>
-                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
-                          {ticket.creador.nombre}
-                        </td>
-                        <td className="max-w-xs truncate px-6 py-4 text-sm text-gray-600">
-                          {formatTrayecto(ticket.origen, ticket.destino)}
-                        </td>
-                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
-                          {formatFecha(ticket.fechaHora)}
-                        </td>
-                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
-                          {ticket.transportista.nombre}
-                        </td>
-                        <td className="whitespace-nowrap px-6 py-4 text-sm">
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setDetalleTicket(ticket)}
-                              className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200"
-                            >
-                              Ver detalle
-                            </button>
-                            <button
-                              type="button"
-                              disabled={enviando}
-                              onClick={() => aceptar(ticket)}
-                              className="rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:opacity-50"
-                            >
-                              Aceptar
-                            </button>
-                            <button
-                              type="button"
-                              disabled={enviando}
-                              onClick={() => abrirRechazo(ticket)}
-                              className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
-                            >
-                              Rechazar
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </main>
 
       {/* Modal - Detalle del ticket */}
@@ -300,7 +319,9 @@ export default function DashboardAprobadorClient({
                 <Fila
                   etiqueta="Estado"
                   valor={
-                    <span className="inline-flex rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">
+                    <span
+                      className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${claseBadgeEstado(detalleTicket.estado)}`}
+                    >
                       {detalleTicket.estado}
                     </span>
                   }
@@ -448,7 +469,7 @@ export default function DashboardAprobadorClient({
               <form onSubmit={confirmarRechazo} className="space-y-4 p-4">
                 <p className="text-sm text-gray-600">
                   El usuario {rechazoTicket.creador.nombre} no podrá usar este transporte. El motivo
-                  se le notificará por mail.
+                  quedará registrado en el ticket y visible en su historial.
                 </p>
 
                 <div>

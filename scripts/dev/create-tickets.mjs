@@ -1,4 +1,7 @@
-const { PrismaClient } = require('@prisma/client');
+// Script de desarrollo: crea tickets de prueba para user1 y user2.
+// Uso: node scripts/dev/create-tickets.mjs
+import { PrismaClient } from '@prisma/client';
+
 const prisma = new PrismaClient();
 
 async function main() {

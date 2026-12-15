@@ -5,18 +5,20 @@ import DevLoginForm from './DevLoginForm';
 import DbErrorBanner from './DbErrorBanner';
 
 async function getUsuariosPorRol() {
+  // findMany por rol: se listan TODOS los usuarios de cada rol
+  // (no solo el primero), para poder elegir cualquier cuenta de prueba
   const [normal, aprobador, admin] = await Promise.all([
-    prisma.usuario.findFirst({
+    prisma.usuario.findMany({
       where: { rol: Rol.NORMAL },
       select: { id: true, email: true, nombre: true, rol: true },
       orderBy: { createdAt: 'asc' },
     }),
-    prisma.usuario.findFirst({
+    prisma.usuario.findMany({
       where: { rol: Rol.APROBADOR },
       select: { id: true, email: true, nombre: true, rol: true },
       orderBy: { createdAt: 'asc' },
     }),
-    prisma.usuario.findFirst({
+    prisma.usuario.findMany({
       where: { rol: Rol.ADMIN },
       select: { id: true, email: true, nombre: true, rol: true },
       orderBy: { createdAt: 'asc' },
@@ -75,21 +77,16 @@ export default async function DevLoginPage() {
           <p className="mt-1 text-sm text-amber-600 font-medium">Solo disponible en desarrollo (NODE_ENV=development)</p>
         </div>
 
-        <DevLoginForm
-          usuarios={[
-            admin,
-            aprobador,
-            normal,
-          ].filter(Boolean)}
-        />
+        <DevLoginForm usuariosPorRol={{ admin, aprobador, normal }} />
 
         <div className="mt-6 p-4 bg-gray-50 rounded-lg text-sm text-gray-600">
           <p className="font-medium mb-2">Usuarios de prueba (seed):</p>
           <ul className="space-y-1 text-left">
             <li><code className="bg-gray-200 px-1">admin@example.com</code> — ADMIN</li>
-            <li><code className="bg-gray-200 px-1">aprobador@example.com</code> — APROBADOR</li>
-            <li><code className="bg-gray-200 px-1">user1@example.com</code> — NORMAL</li>
-            <li><code className="bg-gray-200 px-1">user2@example.com</code> — NORMAL</li>
+            <li><code className="bg-gray-200 px-1">aprobador@example.com</code> — APROBADOR (titular)</li>
+            <li><code className="bg-gray-200 px-1">aprobador2@example.com</code> — APROBADOR (delegado)</li>
+            <li><code className="bg-gray-200 px-1">user1@example.com</code> / <code className="bg-gray-200 px-1">user2@example.com</code> — NORMAL (grupo)</li>
+            <li><code className="bg-gray-200 px-1">user3@example.com</code> — NORMAL (sin grupo)</li>
           </ul>
           <p className="mt-3 text-xs text-gray-500">
             <strong>Nota:</strong> No hay validación de contraseña en este login de desarrollo.

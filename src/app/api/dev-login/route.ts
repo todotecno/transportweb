@@ -8,12 +8,16 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const bodyText = await request.text();
-    console.log('Raw body:', bodyText);
-    const { userId } = JSON.parse(bodyText);
+    // Body: parseo tolerante (JSON inválido → 400, no 500)
+    let userId: unknown;
+    try {
+      userId = (JSON.parse(await request.text()) as { userId?: unknown }).userId;
+    } catch {
+      return NextResponse.json({ message: 'El cuerpo de la petición no es JSON válido' }, { status: 400 });
+    }
 
-    if (!userId || typeof userId !== 'string') {
-      return NextResponse.json({ message: 'userId requerido' }, { status: 400 });
+    if (typeof userId !== 'string' || userId.length === 0) {
+      return NextResponse.json({ message: 'userId requerido (string)' }, { status: 400 });
     }
 
     // Verificar que el usuario existe

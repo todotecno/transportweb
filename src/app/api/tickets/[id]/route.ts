@@ -58,9 +58,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ message: 'Ticket no encontrado' }, { status: 404 });
     }
 
-    // Solo se pueden resolver tickets pendientes
+    // Solo se pueden resolver tickets pendientes. Es 409 (conflicto de
+    // estado) y no 400 (input inválido): el ticket existe y la petición es
+    // válida, solo que el ticket ya no está en el estado desde el que se
+    // puede resolver. La actualización atómica de abajo (updateMany con
+    // estado='PENDIENTE') cubre la carrera entre dos aprobadores.
     if (ticket.estado !== 'PENDIENTE') {
-      return NextResponse.json({ message: 'El ticket ya fue resuelto' }, { status: 400 });
+      return NextResponse.json({ message: 'El ticket ya fue resuelto' }, { status: 409 });
     }
 
     // El aprobador solo puede resolver tickets de usuarios cuyo grupo
@@ -81,9 +85,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
     }
 
-    const bodyText = await request.text();
-    console.log('PATCH body:', bodyText);
-    const body = JSON.parse(bodyText);
+    // Body: parseo tolerante (JSON inválido → 400, no 500)
+    let body: unknown;
+    try {
+      body = JSON.parse(await request.text());
+    } catch {
+      return NextResponse.json(
+        { message: 'El cuerpo de la petición no es JSON válido' },
+        { status: 400 }
+      );
+    }
+
     if (!validarPatch(body)) {
       return NextResponse.json(
         {
@@ -96,24 +108,33 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     const motivoRechazo = body.estado === 'DENEGADO' ? (body.motivoRechazo as string).trim() : null;
 
-    const actualizado = await prisma.ticket.update({
-      where: { id: ticketId },
+    // Actualización atómica: la condición estado='PENDIENTE' evita la carrera
+    // entre dos aprobadores (o el botón de la tabla y el del modal).
+    // Quien llega segundo ve count=0 y recibe 400 en vez de sobreescribir.
+    const resultado = await prisma.ticket.updateMany({
+      where: { id: ticketId, estado: 'PENDIENTE' },
       data: {
         estado: body.estado,
         motivoRechazo,
         // Quien resuelve el ticket queda registrado como aprobador
         aprobadorId: sesion.id,
       },
-      include: {
-        creador: { select: { nombre: true, email: true } },
-        transportista: { select: { nombre: true, mail: true } },
-        aprobador: { select: { nombre: true, email: true } },
-      },
     });
 
-    // Disparar envío de mails (placeholder)
-    // Al ACEPTAR la empresa de transporte recibe la data del traslado;
-    // en ambos casos se notifica al usuario y al aprobador con el link de revisión
+    if (resultado.count === 0) {
+      return NextResponse.json(
+        { message: 'El ticket ya fue resuelto por otro aprobador' },
+        { status: 409 }
+      );
+    }
+
+    // Datos de la relación ya leídos arriba (no cambian con la actualización)
+    const actualizado = { ...ticket, estado: body.estado, motivoRechazo, aprobadorId: sesion.id };
+
+    // Disparar envío de mails (placeholder). El mail es un efecto secundario:
+    // si falla, no invalida la resolución del ticket (ya quedó en BD).
+    // Cuando se implemente SMTP real (ver src/lib/mail.ts), un fallo de envío
+    // se loguea y se reporta a la UI en vez de devolver 500.
     const destinatarios: MailDestinatario[] = [
       { rol: 'USUARIO', nombre: ticket.creador.nombre, mail: ticket.creador.email },
       {
@@ -131,22 +152,28 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       });
     }
 
-    await enviarMailTicket({
-      ticketId: actualizado.id,
-      estado: body.estado,
-      motivoRechazo: body.estado === 'DENEGADO' ? (motivoRechazo ?? undefined) : undefined,
-      destinatarios,
-      resumen: {
-        trayecto: `${actualizado.origen} → ${actualizado.destino}`,
-        empresa: actualizado.transportista.nombre,
-        fechaHora: actualizado.fechaHora,
-        motivo: actualizado.motivo,
-        observaciones: actualizado.observaciones ?? undefined,
-      },
-      linkRevision: '/dashboard/usuario',
-    });
+    let mailOk = true;
+    try {
+      await enviarMailTicket({
+        ticketId: actualizado.id,
+        estado: body.estado,
+        motivoRechazo: body.estado === 'DENEGADO' ? (motivoRechazo ?? undefined) : undefined,
+        destinatarios,
+        resumen: {
+          trayecto: `${actualizado.origen} → ${actualizado.destino}`,
+          empresa: actualizado.transportista.nombre,
+          fechaHora: actualizado.fechaHora,
+          motivo: actualizado.motivo,
+          observaciones: actualizado.observaciones ?? undefined,
+        },
+        linkRevision: '/dashboard/usuario',
+      });
+    } catch (mailError) {
+      mailOk = false;
+      console.error(`[tickets] No se pudo enviar el mail de notificación del ticket #${actualizado.id}:`, mailError);
+    }
 
-    return NextResponse.json(actualizado);
+    return NextResponse.json({ ...actualizado, mailOk });
   } catch (error) {
     console.error('Error al resolver ticket:', error);
     return NextResponse.json({ message: 'Error interno del servidor' }, { status: 500 });

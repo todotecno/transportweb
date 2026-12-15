@@ -3,12 +3,44 @@ import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardAprobadorClient from './DashboardAprobadorClient';
 
+const SELECT_TICKET_REVISAR = {
+  id: true,
+  numero: true,
+  origen: true,
+  origenLat: true,
+  origenLng: true,
+  destino: true,
+  destinoLat: true,
+  destinoLng: true,
+  fechaHora: true,
+  motivo: true,
+  observaciones: true,
+  estado: true,
+  motivoRechazo: true,
+  createdAt: true,
+  updatedAt: true,
+  creador: { select: { nombre: true, email: true, grupoId: true } },
+  transportista: { select: { nombre: true, mail: true } },
+  aprobador: { select: { nombre: true, email: true } },
+} as const;
+
 /**
- * Tickets PENDIENTE de los usuarios cuyo grupo tiene a este usuario (o a
- * su delegado) como aprobador: GrupoAprobador con aprobadorId = usuario o
- * delegadoId = usuario.
+ * Tickets PENDIENTE a revisar según el rol:
+ * - ADMIN: la bandeja completa (incluye tickets de usuarios SIN grupo, que no
+ *   están asignados a ningún aprobador).
+ * - APROBADOR: tickets de usuarios cuyo grupo lo tenga (a él o a su delegado)
+ *   como aprobador: GrupoAprobador con aprobadorId = usuario o
+ *   delegadoId = usuario.
  */
-async function getTicketsPendientesRevisar(usuarioId: string) {
+async function getTicketsPendientesRevisar(usuarioId: string, rol: 'APROBADOR' | 'ADMIN') {
+  if (rol === 'ADMIN') {
+    return prisma.ticket.findMany({
+      where: { estado: 'PENDIENTE' },
+      select: SELECT_TICKET_REVISAR,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   const accesos = await prisma.grupoAprobador.findMany({
     where: {
       OR: [{ aprobadorId: usuarioId }, { delegadoId: usuarioId }],
@@ -24,26 +56,7 @@ async function getTicketsPendientesRevisar(usuarioId: string) {
       estado: 'PENDIENTE',
       creador: { grupoId: { in: grupoIds } },
     },
-    select: {
-      id: true,
-      numero: true,
-      origen: true,
-      origenLat: true,
-      origenLng: true,
-      destino: true,
-      destinoLat: true,
-      destinoLng: true,
-      fechaHora: true,
-      motivo: true,
-      observaciones: true,
-      estado: true,
-      motivoRechazo: true,
-      createdAt: true,
-      updatedAt: true,
-      creador: { select: { nombre: true, email: true, grupoId: true } },
-      transportista: { select: { nombre: true, mail: true } },
-      aprobador: { select: { nombre: true, email: true } },
-    },
+    select: SELECT_TICKET_REVISAR,
     orderBy: { createdAt: 'desc' },
   });
 }
@@ -63,7 +76,7 @@ export default async function DashboardAprobadorPage() {
   let pendientes: Awaited<ReturnType<typeof getTicketsPendientesRevisar>> = [];
 
   try {
-    pendientes = await getTicketsPendientesRevisar(sesion.id);
+    pendientes = await getTicketsPendientesRevisar(sesion.id, sesion.rol);
   } catch (error) {
     // DB no disponible: redirigir al login con aviso
     if (esErrorDBNoDisponible(error)) {

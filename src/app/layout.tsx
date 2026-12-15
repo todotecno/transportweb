@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'] });
-
+// Nota: se usa el stack de fuentes del sistema (font-sans de Tailwind) en vez
+// de next/font/google, para que el build no dependa de red/CDN.
 export const metadata: Metadata = {
   title: 'TransportWeb - Portal de Gestión de Transporte',
   description:
@@ -13,7 +12,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es">
-      <body className={inter.className}>{children}</body>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }
