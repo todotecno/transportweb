@@ -80,6 +80,7 @@ model Transportista {
 
 model Ticket {
   id              Int           @id @default(autoincrement())
+  numero          Int           @unique @default(autoincrement())
   creadorId       String
   creador         Usuario       @relation("TicketCreador", fields: [creadorId], references: [id])
   transportistaId String

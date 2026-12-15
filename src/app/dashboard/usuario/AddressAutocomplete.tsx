@@ -128,15 +128,6 @@ export default function AddressAutocomplete({
     inputRef.current?.focus();
   };
 
-  // Sync lastSelectedValueRef when value changes externally (e.g., parent reset)
-  useEffect(() => {
-    if (value && value !== lastSelectedValueRef.current) {
-      // Value changed externally, assume it's a new selection or reset
-      // We don't update lastSelectedValueRef here to allow onManualChange to fire
-      // if user starts typing again
-    }
-  }, [value]);
-
   useEffect(() => {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);

@@ -11,7 +11,7 @@ const MapPicker = dynamic(() => import('./MapPicker'), { ssr: false });
 
 interface DashboardUsuarioClientProps {
   initialTransportistas: Pick<Transportista, 'id' | 'nombre'>[];
-  initialTickets: (Ticket & { transportista: { nombre: string } })[];
+  initialTickets: (Ticket & { transportista: { nombre: string }; numero: number })[];
   usuarioNombre: string;
   usuarioRol: 'NORMAL' | 'APROBADOR' | 'ADMIN';
 }
@@ -231,7 +231,7 @@ export default function DashboardUsuarioClient({
                   {tickets.map(ticket => (
                     <tr key={ticket.id} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                        #{ticket.id.toString().padStart(6, '0')}
+                        #{ticket.numero.toString().padStart(6, '0')}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600 max-w-xs truncate">
                         {formatTrayecto(ticket.origen, ticket.destino)}

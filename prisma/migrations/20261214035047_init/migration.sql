@@ -9,7 +9,7 @@ CREATE TABLE "Usuario" (
     "id" TEXT NOT NULL,
     "email" TEXT NOT NULL,
     "nombre" TEXT NOT NULL,
-    "password" TEXT NOT NULL,
+    "password" TEXT,
     "rol" "Rol" NOT NULL,
     "grupoId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -56,10 +56,15 @@ CREATE TABLE "Transportista" (
 -- CreateTable
 CREATE TABLE "Ticket" (
     "id" SERIAL NOT NULL,
+    "numero" SERIAL NOT NULL,
     "creadorId" TEXT NOT NULL,
     "transportistaId" TEXT NOT NULL,
     "origen" TEXT NOT NULL,
+    "origenLat" DOUBLE PRECISION,
+    "origenLng" DOUBLE PRECISION,
     "destino" TEXT NOT NULL,
+    "destinoLat" DOUBLE PRECISION,
+    "destinoLng" DOUBLE PRECISION,
     "fechaHora" TIMESTAMP(3) NOT NULL,
     "motivo" TEXT NOT NULL,
     "observaciones" TEXT,
@@ -74,6 +79,12 @@ CREATE TABLE "Ticket" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Usuario_email_key" ON "Usuario"("email");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Ticket_numero_key" ON "Ticket"("numero");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "GrupoAprobador_grupoId_aprobadorId_key" ON "GrupoAprobador"("grupoId", "aprobadorId");
 
 -- AddForeignKey
 ALTER TABLE "Usuario" ADD CONSTRAINT "Usuario_grupoId_fkey" FOREIGN KEY ("grupoId") REFERENCES "Grupo"("id") ON DELETE SET NULL ON UPDATE CASCADE;

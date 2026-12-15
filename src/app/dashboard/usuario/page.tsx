@@ -13,7 +13,25 @@ async function getTransportistas() {
 async function getTicketsUsuario(creadorId: string) {
   return prisma.ticket.findMany({
     where: { creadorId },
-    include: {
+    select: {
+      id: true,
+      numero: true,
+      creadorId: true,
+      transportistaId: true,
+      origen: true,
+      origenLat: true,
+      origenLng: true,
+      destino: true,
+      destinoLat: true,
+      destinoLng: true,
+      fechaHora: true,
+      motivo: true,
+      observaciones: true,
+      estado: true,
+      motivoRechazo: true,
+      aprobadorId: true,
+      createdAt: true,
+      updatedAt: true,
       transportista: { select: { nombre: true } },
     },
     orderBy: { createdAt: 'desc' },

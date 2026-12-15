@@ -21,17 +21,33 @@ export function esDesarrollo(): boolean {
 }
 
 /**
- * Firma HMAC-SHA256 para la cookie (solo desarrollo).
- * En producción esto se reemplaza por NextAuth/JWT real.
- * 
- * ADVERTENCIA: El secreto DEV_SESSION_SECRET debe ser configurado en .env
- * y NO debe estar en el repositorio. En producción se usará NextAuth.
+ * Obtiene y valida el secreto de desarrollo.
+ * En desarrollo: retorna el secreto si existe y tiene ≥32 chars, o null con warning.
+ * En producción: siempre null (se usa NextAuth).
  */
-async function firmarCookie(userId: string): Promise<string> {
+function getDevSecret(): string | null {
+  if (!esDesarrollo()) return null;
+
   const secret = process.env.DEV_SESSION_SECRET;
   if (!secret) {
-    throw new Error('DEV_SESSION_SECRET no configurado. Defínalo en .env (mínimo 32 caracteres).');
+    console.warn('[auth] DEV_SESSION_SECRET no configurado en .env. Dev login deshabilitado.');
+    return null;
   }
+  if (secret.length < 32) {
+    console.warn('[auth] DEV_SESSION_SECRET demasiado corto (mínimo 32 caracteres). Dev login deshabilitado.');
+    return null;
+  }
+  return secret;
+}
+
+/**
+ * Firma HMAC-SHA256 para la cookie (solo desarrollo).
+ * Retorna null si no hay secreto válido.
+ */
+async function firmarCookie(userId: string): Promise<string | null> {
+  const secret = getDevSecret();
+  if (!secret) return null;
+
   // HMAC-SHA256 usando Web Crypto API (disponible en Edge/Node 18+)
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -47,6 +63,7 @@ async function firmarCookie(userId: string): Promise<string> {
 
 async function verificarFirma(userId: string, signature: string): Promise<boolean> {
   const expected = await firmarCookie(userId);
+  if (!expected) return false;
   // Comparación en tiempo constante para evitar timing attacks
   if (expected.length !== signature.length) return false;
   let result = 0;
@@ -60,9 +77,13 @@ async function verificarFirma(userId: string, signature: string): Promise<boolea
  * Obtiene la sesión actual leyendo la cookie httpOnly.
  * Solo funciona en entorno de desarrollo (dev-login).
  * Fuera de desarrollo devuelve null.
+ * Si falta DEV_SESSION_SECRET o es inválido, devuelve null con warning.
  */
 export async function getSesionActual(): Promise<SesionUsuario | null> {
   if (!esDesarrollo()) return null;
+
+  const secret = getDevSecret();
+  if (!secret) return null; // Ya loggeó warning en getDevSecret()
 
   const cookieStore = await cookies();
   const userId = cookieStore.get(SESION_COOKIE_NAME)?.value;
@@ -96,12 +117,17 @@ export async function getSesionActual(): Promise<SesionUsuario | null> {
 /**
  * Crea la cookie de sesión httpOnly para el usuario dado.
  * Solo funciona en desarrollo. Fuera de desarrollo no hace nada.
+ * Retorna false si falta DEV_SESSION_SECRET o es inválido.
  */
 export async function crearSesionDev(userId: string): Promise<boolean> {
   if (!esDesarrollo()) return false;
 
+  const secret = getDevSecret();
+  if (!secret) return false; // Ya loggeó warning
+
   const cookieStore = await cookies();
   const signature = await firmarCookie(userId);
+  if (!signature) return false;
 
   cookieStore.set(SESION_COOKIE_NAME, userId, {
     httpOnly: true,
