@@ -9,7 +9,7 @@ Portal de gestión de requerimientos de transporte con tres roles: **usuario**, 
 
 | Capa          | Tecnología                                      |
 | ------------- | ----------------------------------------------- |
-| Framework     | Next.js 15.5 (App Router) + React 19            |
+| Framework     | Next.js 16.5 (App Router) + React 19            |
 | Lenguaje      | TypeScript (strict)                             |
 | Styles        | Tailwind CSS 3                                  |
 | ORM           | Prisma 5                                        |
