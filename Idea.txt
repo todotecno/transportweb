@@ -1,5 +1,5 @@
 Quiero crear una website portal.
-La website tiene un login incial: desde ahí 3 tipos de usuario pueden iniciar sesión.
+La website tiene un login incial (SSO de Google/Microsoft): desde ahí 3 tipos de usuario pueden iniciar sesión.
 Usuario normal: Este usuario tiene acceso al dashboard normal.
 Usuario aprobador: Este usuario tiene acceso al dashboard aprobador.
 Usuario Admin: Este usuario tiene acceso al dashboard completo.
@@ -31,4 +31,12 @@ AVM (agragar, ver, modificar) usuarios: Puede ver todos los usuarios, sus roles 
 AVM transportistas: Agregar nuevas empresas de transporte(formulario para completar: -Nombre -Mail(a donde va el automatizado) -Contacto(mail soporte y n° de soporte))
 
 Cada vez que se mande apruebe, rechaze o se cree un ticket el aprobador como el usuario se le manda un mail automatizado con los detalles, el estado y un link para revisarlo en la web.
-Los usuarios normales se agrupan y se asignan a un aprobador(o más). El aprobador puede delegar su grupo a otra persona (por si se va a de vacaciones por ejemplo). También el Admin puede delegar.
+Los usuarios normales se agrupan y se asignan a un aprobador(o más). El aprobador puede delegar su grupo a otra persona (por si se va a de vacaciones por ejemplo). También el Admin puede delegar seleccionando un grupo y añadiendo a un aprobador.
+
+
+
+
+
+
+HS:
+VI
