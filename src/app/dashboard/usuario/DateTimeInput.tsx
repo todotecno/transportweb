@@ -305,11 +305,17 @@ export default function DateTimeInput({
             className="bg-transparent text-gray-900 font-medium text-sm focus:outline-none cursor-pointer"
             aria-label="Minutos"
           >
-            {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map((m) => (
-              <option key={m} value={m} className="text-gray-900 bg-white">
-                {m}
-              </option>
-            ))}
+            {/* Intervalos de 5 min + valor inicial si no es múltiplo de 5 */}
+            {(() => {
+              const base = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
+              const initial = minute.padStart(2, '0');
+              const minutes = base.includes(initial) ? base : [...base, initial].sort();
+              return minutes.map((m) => (
+                <option key={m} value={m} className="text-gray-900 bg-white">
+                  {m}
+                </option>
+              ));
+            })()}
           </select>
         </div>
       </div>

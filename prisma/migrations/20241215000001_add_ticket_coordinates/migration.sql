@@ -1,0 +1,5 @@
+-- Add coordinate columns to Ticket table
+ALTER TABLE "Ticket" ADD COLUMN "origenLat" DOUBLE PRECISION;
+ALTER TABLE "Ticket" ADD COLUMN "origenLng" DOUBLE PRECISION;
+ALTER TABLE "Ticket" ADD COLUMN "destinoLat" DOUBLE PRECISION;
+ALTER TABLE "Ticket" ADD COLUMN "destinoLng" DOUBLE PRECISION;

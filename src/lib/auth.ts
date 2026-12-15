@@ -21,25 +21,39 @@ export function esDesarrollo(): boolean {
 }
 
 /**
- * Firma simple para la cookie (solo desarrollo).
+ * Firma HMAC-SHA256 para la cookie (solo desarrollo).
  * En producción esto se reemplaza por NextAuth/JWT real.
+ * 
+ * ADVERTENCIA: El secreto DEV_SESSION_SECRET debe ser configurado en .env
+ * y NO debe estar en el repositorio. En producción se usará NextAuth.
  */
-function firmarCookie(userId: string): string {
-  // Firma simple: userId + secret (solo para desarrollo)
-  const secret = process.env.DEV_SESSION_SECRET || 'dev-secret-change-in-production';
-  // Usamos una "firma" simple basada en hash - en dev es suficiente
-  let hash = 0;
-  const str = userId + secret;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash;
+async function firmarCookie(userId: string): Promise<string> {
+  const secret = process.env.DEV_SESSION_SECRET;
+  if (!secret) {
+    throw new Error('DEV_SESSION_SECRET no configurado. Defínalo en .env (mínimo 32 caracteres).');
   }
-  return hash.toString(16);
+  // HMAC-SHA256 usando Web Crypto API (disponible en Edge/Node 18+)
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(userId));
+  return Buffer.from(signature).toString('hex');
 }
 
-function verificarFirma(userId: string, signature: string): boolean {
-  return firmarCookie(userId) === signature;
+async function verificarFirma(userId: string, signature: string): Promise<boolean> {
+  const expected = await firmarCookie(userId);
+  // Comparación en tiempo constante para evitar timing attacks
+  if (expected.length !== signature.length) return false;
+  let result = 0;
+  for (let i = 0; i < expected.length; i++) {
+    result |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  }
+  return result === 0;
 }
 
 /**
@@ -55,7 +69,7 @@ export async function getSesionActual(): Promise<SesionUsuario | null> {
   const signature = cookieStore.get(SESION_SIGNATURE_COOKIE_NAME)?.value;
 
   if (!userId || !signature) return null;
-  if (!verificarFirma(userId, signature)) return null;
+  if (!(await verificarFirma(userId, signature))) return null;
 
   const usuario = await prisma.usuario.findUnique({
     where: { id: userId },
@@ -87,7 +101,7 @@ export async function crearSesionDev(userId: string): Promise<boolean> {
   if (!esDesarrollo()) return false;
 
   const cookieStore = await cookies();
-  const signature = firmarCookie(userId);
+  const signature = await firmarCookie(userId);
 
   cookieStore.set(SESION_COOKIE_NAME, userId, {
     httpOnly: true,

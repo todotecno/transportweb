@@ -6,6 +6,7 @@ interface AddressAutocompleteProps {
   value: string;
   onChange: (value: string) => void;
   onSelect: (address: string, lat: number, lng: number) => void;
+  onManualChange?: (value: string) => void; // Called when user types (not selects)
   placeholder?: string;
   className?: string;
   error?: string;
@@ -17,6 +18,7 @@ export default function AddressAutocomplete({
   value,
   onChange,
   onSelect,
+  onManualChange,
   placeholder = 'Escribe una dirección...',
   className = '',
   error,
@@ -29,6 +31,9 @@ export default function AddressAutocomplete({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  // Track if the current value came from a selection (to avoid firing onManualChange)
+  const lastSelectedValueRef = useRef<string>('');
 
   const fetchSuggestions = useCallback(async (query: string) => {
     if (query.length < 3) {
@@ -36,13 +41,24 @@ export default function AddressAutocomplete({
       return;
     }
 
+    // Cancel previous request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&accept-language=es&limit=5&addressdetails=1`
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&accept-language=es&limit=5&addressdetails=1`,
+        { signal: controller.signal }
       );
+      if (controller.signal.aborted) return;
       const data: Array<{ display_name: string; lat: string; lon: string }> = await response.json();
+      if (controller.signal.aborted) return;
       setSuggestions(data);
     } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return; // Ignore aborted requests
       console.error('Error fetching suggestions:', err);
       setSuggestions([]);
     }
@@ -52,10 +68,16 @@ export default function AddressAutocomplete({
     const newValue = e.target.value;
     onChange(newValue);
 
+    // If user is manually typing (value differs from last selected), notify parent to reset coords
+    if (newValue !== lastSelectedValueRef.current && onManualChange) {
+      onManualChange(newValue);
+    }
+
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    // Nominatim rate limit: 1 request per second
     debounceRef.current = setTimeout(() => {
       fetchSuggestions(newValue);
-    }, 300);
+    }, 1000);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -75,6 +97,7 @@ export default function AddressAutocomplete({
         if (selectedIndex >= 0 && suggestions[selectedIndex]) {
           const s = suggestions[selectedIndex];
           onSelect(s.display_name, parseFloat(s.lat), parseFloat(s.lon));
+          lastSelectedValueRef.current = s.display_name;
           setShowSuggestions(false);
           setSelectedIndex(-1);
         }
@@ -99,14 +122,25 @@ export default function AddressAutocomplete({
 
   const handleSuggestionClick = (s: { display_name: string; lat: string; lon: string }) => {
     onSelect(s.display_name, parseFloat(s.lat), parseFloat(s.lon));
+    lastSelectedValueRef.current = s.display_name;
     setShowSuggestions(false);
     setSelectedIndex(-1);
     inputRef.current?.focus();
   };
 
+  // Sync lastSelectedValueRef when value changes externally (e.g., parent reset)
+  useEffect(() => {
+    if (value && value !== lastSelectedValueRef.current) {
+      // Value changed externally, assume it's a new selection or reset
+      // We don't update lastSelectedValueRef here to allow onManualChange to fire
+      // if user starts typing again
+    }
+  }, [value]);
+
   useEffect(() => {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
+      if (abortControllerRef.current) abortControllerRef.current.abort();
     };
   }, []);
 

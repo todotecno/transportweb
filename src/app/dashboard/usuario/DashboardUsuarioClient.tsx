@@ -79,6 +79,16 @@ export default function DashboardUsuarioClient({
     setErrors(prev => ({ ...prev, [field]: undefined }));
   };
 
+  const handleAddressManualChange = (field: 'origen' | 'destino', value: string) => {
+    setFormData(prev => ({
+      ...prev,
+      [field]: value,
+      [`${field}Lat`]: null,
+      [`${field}Lng`]: null,
+    }));
+    setErrors(prev => ({ ...prev, [field]: undefined }));
+  };
+
   const validateForm = (): boolean => {
     const newErrors: Partial<FormData> = {};
     if (!formData.transportistaId) newErrors.transportistaId = 'Selecciona una empresa de transporte';
@@ -292,6 +302,7 @@ export default function DashboardUsuarioClient({
                   required
                   value={formData.origen}
                   onChange={value => handleChange({ target: { name: 'origen', value } } as ChangeEvent<HTMLInputElement>)}
+                  onManualChange={value => handleAddressManualChange('origen', value)}
                   onSelect={(address, lat, lng) => handleAddressSelect('origen', address, lat, lng)}
                   placeholder="Escribe una dirección o usa el mapa"
                   error={errors.origen}
@@ -318,6 +329,7 @@ export default function DashboardUsuarioClient({
                   required
                   value={formData.destino}
                   onChange={value => handleChange({ target: { name: 'destino', value } } as ChangeEvent<HTMLInputElement>)}
+                  onManualChange={value => handleAddressManualChange('destino', value)}
                   onSelect={(address, lat, lng) => handleAddressSelect('destino', address, lat, lng)}
                   placeholder="Escribe una dirección o usa el mapa"
                   error={errors.destino}
