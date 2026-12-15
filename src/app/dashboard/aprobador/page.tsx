@@ -61,6 +61,40 @@ async function getTicketsPendientesRevisar(usuarioId: string, rol: 'APROBADOR' |
   });
 }
 
+/** Transportistas para el selector del modal "Requerir Transporte" */
+async function getTransportistas() {
+  return prisma.transportista.findMany({
+    select: { id: true, nombre: true },
+    orderBy: { nombre: 'asc' },
+  });
+}
+
+/** Tickets creados por el usuario actual (para la pestaña "Mi transporte") */
+async function getTicketsUsuario(creadorId: string) {
+  return prisma.ticket.findMany({
+    where: { creadorId },
+    select: {
+      id: true,
+      numero: true,
+      origen: true,
+      origenLat: true,
+      origenLng: true,
+      destino: true,
+      destinoLat: true,
+      destinoLng: true,
+      fechaHora: true,
+      motivo: true,
+      observaciones: true,
+      estado: true,
+      motivoRechazo: true,
+      createdAt: true,
+      updatedAt: true,
+      transportista: { select: { nombre: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
 export default async function DashboardAprobadorPage() {
   let sesion: Awaited<ReturnType<typeof getSesionActual>>;
 
@@ -84,9 +118,15 @@ export default async function DashboardAprobadorPage() {
   }
 
   let pendientes: Awaited<ReturnType<typeof getTicketsPendientesRevisar>> = [];
+  let transportistas: Awaited<ReturnType<typeof getTransportistas>> = [];
+  let ticketsPropios: Awaited<ReturnType<typeof getTicketsUsuario>> = [];
 
   try {
-    pendientes = await getTicketsPendientesRevisar(sesion.id, sesion.rol);
+    [pendientes, transportistas, ticketsPropios] = await Promise.all([
+      getTicketsPendientesRevisar(sesion.id, sesion.rol),
+      getTransportistas(),
+      getTicketsUsuario(sesion.id),
+    ]);
   } catch (error) {
     // DB no disponible: redirigir al login con aviso
     if (esErrorDBNoDisponible(error)) {
@@ -98,6 +138,8 @@ export default async function DashboardAprobadorPage() {
   return (
     <DashboardAprobadorClient
       initialPendientes={pendientes}
+      initialTransportistas={transportistas}
+      initialTicketsPropios={ticketsPropios}
       usuarioNombre={sesion.nombre}
       usuarioRol={sesion.rol}
     />

@@ -118,9 +118,10 @@ export async function POST(request: NextRequest) {
     // (El dashboard admin incluye las funciones de aprobador + usuario)
 
     // Body: parseo tolerante (JSON inválido → 400, no 500)
+    // Usamos request.text() + JSON.parse para poder atrapar el SyntaxError
     let body: unknown;
     try {
-      body = await request.json();
+      body = JSON.parse(await request.text());
     } catch {
       return NextResponse.json({ message: 'El cuerpo de la petición no es JSON válido' }, { status: 400 });
     }
