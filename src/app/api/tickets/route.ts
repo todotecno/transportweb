@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
+import { esErrorDBNoDisponible } from '@/lib/prisma';
 import { enviarMailTicket, MailDestinatario } from '@/lib/mail';
 
 interface CreateTicketBody {
@@ -189,6 +190,13 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ...ticket, mailOk }, { status: 201 });
   } catch (error) {
+    // DB no disponible: retornar 503 con info para que el cliente pueda redirigir
+    if (esErrorDBNoDisponible(error)) {
+      return NextResponse.json(
+        { message: 'Base de datos no disponible', error: 'db' },
+        { status: 503 }
+      );
+    }
     console.error('Error al crear ticket:', error);
     return NextResponse.json({ message: 'Error interno del servidor' }, { status: 500 });
   }

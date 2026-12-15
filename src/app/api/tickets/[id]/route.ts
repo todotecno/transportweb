@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
+import { esErrorDBNoDisponible } from '@/lib/prisma';
 import { enviarMailTicket, MailDestinatario } from '@/lib/mail';
 
 interface PatchTicketBody {
@@ -110,7 +111,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     // Actualización atómica: la condición estado='PENDIENTE' evita la carrera
     // entre dos aprobadores (o el botón de la tabla y el del modal).
-    // Quien llega segundo ve count=0 y recibe 400 en vez de sobreescribir.
+    // Quien llega segundo ve count=0 y recibe 409 en vez de sobreescribir.
     const resultado = await prisma.ticket.updateMany({
       where: { id: ticketId, estado: 'PENDIENTE' },
       data: {
@@ -175,6 +176,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     return NextResponse.json({ ...actualizado, mailOk });
   } catch (error) {
+    // DB no disponible: retornar 503 con info para que el cliente pueda redirigir
+    if (esErrorDBNoDisponible(error)) {
+      return NextResponse.json(
+        { message: 'Base de datos no disponible', error: 'db' },
+        { status: 503 }
+      );
+    }
     console.error('Error al resolver ticket:', error);
     return NextResponse.json({ message: 'Error interno del servidor' }, { status: 500 });
   }

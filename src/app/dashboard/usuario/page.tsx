@@ -39,7 +39,17 @@ async function getTicketsUsuario(creadorId: string) {
 }
 
 export default async function DashboardUsuarioPage() {
-  const sesion = await getSesionActual();
+  let sesion: Awaited<ReturnType<typeof getSesionActual>>;
+
+  try {
+    sesion = await getSesionActual();
+  } catch (error) {
+    // DB no disponible: redirigir al login con aviso
+    if (esErrorDBNoDisponible(error)) {
+      redirect('/dev-login?error=db');
+    }
+    throw error;
+  }
 
   if (!sesion) {
     redirect('/dev-login');

@@ -90,7 +90,7 @@ export default function DashboardAprobadorClient({
   const resolverTicket = async (
     ticket: TicketRevisar,
     payload: { estado: 'ACEPTADO' | 'DENEGADO'; motivoRechazo?: string }
-  ): Promise<boolean> => {
+  ): Promise<{ ok: boolean; mailOk?: boolean }> => {
     setExito(null);
     setEnviando(true);
     try {
@@ -101,8 +101,13 @@ export default function DashboardAprobadorClient({
         credentials: 'include',
       });
 
+      const data = await response.json().catch(() => null);
+
       if (!response.ok) {
-        const data = await response.json().catch(() => null);
+        // 409 = ticket ya resuelto por otro aprobador: lo retiramos de la lista
+        if (response.status === 409) {
+          setTicketsPendientes((prev) => prev.filter((t) => t.id !== ticket.id));
+        }
         throw new Error(
           data?.message ||
             `Error al resolver el ticket #${formatoNumero(ticket.numero)} (HTTP ${response.status})`
@@ -111,21 +116,25 @@ export default function DashboardAprobadorClient({
 
       // El ticket ya no está pendiente: se retira de la lista
       setTicketsPendientes((prev) => prev.filter((t) => t.id !== ticket.id));
-      return true;
+      return { ok: true, mailOk: data?.mailOk };
     } catch (error) {
       // El fallo se comunica al llamador (que evita el mensaje de éxito y
       // conserva los modales abiertos) y se alerta al usuario
       alert(error instanceof Error ? error.message : 'Error al resolver el ticket');
-      return false;
+      return { ok: false };
     } finally {
       setEnviando(false);
     }
   };
 
   const aceptar = async (ticket: TicketRevisar) => {
-    const ok = await resolverTicket(ticket, { estado: 'ACEPTADO' });
-    if (ok) {
-      setExito(`Ticket #${formatoNumero(ticket.numero)} aceptado. La resolución quedó registrada.`);
+    const result = await resolverTicket(ticket, { estado: 'ACEPTADO' });
+    if (result.ok) {
+      let msg = `Ticket #${formatoNumero(ticket.numero)} aceptado. La resolución quedó registrada.`;
+      if (result.mailOk === false) {
+        msg += ' (Advertencia: no se pudo enviar la notificación por mail)';
+      }
+      setExito(msg);
     }
   };
 
@@ -151,15 +160,17 @@ export default function DashboardAprobadorClient({
     }
 
     const ticket = rechazoTicket;
-    const ok = await resolverTicket(ticket, {
+    const result = await resolverTicket(ticket, {
       estado: 'DENEGADO',
       motivoRechazo: motivoRechazo.trim(),
     });
-    if (ok) {
+    if (result.ok) {
       cerrarRechazo();
-      setExito(
-        `Ticket #${formatoNumero(ticket.numero)} rechazado. El motivo quedó registrado en el ticket.`
-      );
+      let msg = `Ticket #${formatoNumero(ticket.numero)} rechazado. El motivo quedó registrado en el ticket.`;
+      if (result.mailOk === false) {
+        msg += ' (Advertencia: no se pudo enviar la notificación por mail)';
+      }
+      setExito(msg);
     }
     // Si falló: el modal y el motivo escrito permanecen intactos para reintentar
   };
