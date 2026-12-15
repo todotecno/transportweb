@@ -38,7 +38,7 @@ export default function DevLoginForm({ usuarios }: DevLoginFormProps) {
       if (res.ok) {
         const data = await res.json();
         if (data.redirect) {
-          window.location.href = data.redirect;
+          window.location.assign(data.redirect);
         }
       } else {
         const err = await res.json();
@@ -54,33 +54,29 @@ export default function DevLoginForm({ usuarios }: DevLoginFormProps) {
   return (
     <>
       {error && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {error}
         </div>
       )}
 
       <div className="space-y-3">
-        {usuarios.map(usuario => {
+        {usuarios.map((usuario) => {
           if (!usuario) return null;
 
           const config = rolConfig[usuario.rol];
 
           return (
-            <form
-              key={usuario.id}
-              onSubmit={e => handleLogin(e, usuario.id)}
-              className="w-full"
-            >
+            <form key={usuario.id} onSubmit={(e) => handleLogin(e, usuario.id)} className="w-full">
               <button
                 type="submit"
                 disabled={loadingUserId === usuario.id}
-                className={`w-full ${config.color} text-white font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-between disabled:opacity-50`}
+                className={`w-full ${config.color} flex items-center justify-between rounded-lg px-4 py-3 font-medium text-white transition-colors disabled:opacity-50`}
               >
                 <div className="text-left">
                   <p className="font-semibold">{usuario.nombre}</p>
                   <p className="text-xs opacity-90">{usuario.email}</p>
                 </div>
-                <span className="bg-white/20 px-2 py-0.5 rounded text-xs font-bold">
+                <span className="rounded bg-white/20 px-2 py-0.5 text-xs font-bold">
                   {loadingUserId === usuario.id ? 'Ingresando...' : config.label.toUpperCase()}
                 </span>
               </button>

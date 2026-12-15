@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
+import { enviarMailTicket, MailDestinatario } from '@/lib/mail';
 
 interface CreateTicketBody {
   transportistaId: string;
@@ -19,11 +20,16 @@ function validarTicket(body: unknown): body is CreateTicketBody {
   if (!body || typeof body !== 'object') return false;
   const b = body as Record<string, unknown>;
   return (
-    typeof b.transportistaId === 'string' && b.transportistaId.length > 0 &&
-    typeof b.origen === 'string' && b.origen.trim().length > 0 &&
-    typeof b.destino === 'string' && b.destino.trim().length > 0 &&
-    typeof b.fechaHora === 'string' && !isNaN(Date.parse(b.fechaHora)) &&
-    typeof b.motivo === 'string' && b.motivo.trim().length > 0 &&
+    typeof b.transportistaId === 'string' &&
+    b.transportistaId.length > 0 &&
+    typeof b.origen === 'string' &&
+    b.origen.trim().length > 0 &&
+    typeof b.destino === 'string' &&
+    b.destino.trim().length > 0 &&
+    typeof b.fechaHora === 'string' &&
+    !isNaN(Date.parse(b.fechaHora)) &&
+    typeof b.motivo === 'string' &&
+    b.motivo.trim().length > 0 &&
     (b.observaciones === undefined || typeof b.observaciones === 'string') &&
     (b.origenLat === undefined || b.origenLat === null || typeof b.origenLat === 'number') &&
     (b.origenLng === undefined || b.origenLng === null || typeof b.origenLng === 'number') &&
@@ -52,12 +58,13 @@ async function encontrarAprobador(grupoId: string | null): Promise<string | null
   return grupoAprobador.delegadoId ?? grupoAprobador.aprobadorId;
 }
 
-async function enviarMailPlaceholder(ticket: {
+async function enviarMailCreacion(ticket: {
   id: number;
   creadorNombre: string;
   creadorEmail: string;
   transportistaNombre: string;
   transportistaMail: string;
+  aprobadorNombre?: string;
   aprobadorEmail?: string;
   origen: string;
   destino: string;
@@ -65,20 +72,32 @@ async function enviarMailPlaceholder(ticket: {
   motivo: string;
   observaciones?: string;
 }) {
-  // Placeholder para envío de mail
-  console.log('📧 [MAIL PLACEHOLDER] Enviando notificaciones para ticket #' + ticket.id);
-  console.log('  → Usuario:', ticket.creadorNombre, '(', ticket.creadorEmail, ')');
-  console.log('  → Transportista:', ticket.transportistaNombre, '(', ticket.transportistaMail, ')');
-  if (ticket.aprobadorEmail) {
-    console.log('  → Aprobador:', ticket.aprobadorEmail);
+  // Se notifica al usuario creador y al aprobador asignado (Idea.txt)
+  const destinatarios: MailDestinatario[] = [
+    { rol: 'USUARIO', nombre: ticket.creadorNombre, mail: ticket.creadorEmail },
+    { rol: 'TRANSPORTISTA', nombre: ticket.transportistaNombre, mail: ticket.transportistaMail },
+  ];
+  if (ticket.aprobadorNombre && ticket.aprobadorEmail) {
+    destinatarios.push({
+      rol: 'APROBADOR',
+      nombre: ticket.aprobadorNombre,
+      mail: ticket.aprobadorEmail,
+    });
   }
-  console.log('  → Trayecto:', ticket.origen, '→', ticket.destino);
-  console.log('  → Fecha:', ticket.fechaHora.toLocaleString('es-ES'));
-  console.log('  → Motivo:', ticket.motivo);
-  if (ticket.observaciones) console.log('  → Obs:', ticket.observaciones);
 
-  // TODO: Implementar envío real con nodemailer/SMTP cuando se configure
-  // await sendMail({ ... });
+  await enviarMailTicket({
+    ticketId: ticket.id,
+    estado: 'PENDIENTE',
+    destinatarios,
+    resumen: {
+      trayecto: `${ticket.origen} → ${ticket.destino}`,
+      empresa: ticket.transportistaNombre,
+      fechaHora: ticket.fechaHora,
+      motivo: ticket.motivo,
+      observaciones: ticket.observaciones,
+    },
+    linkRevision: '/dashboard/usuario',
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -130,17 +149,18 @@ export async function POST(request: NextRequest) {
       include: {
         transportista: { select: { nombre: true, mail: true } },
         creador: { select: { nombre: true, email: true } },
-        aprobador: { select: { email: true } },
+        aprobador: { select: { nombre: true, email: true } },
       },
     });
 
     // Disparar envío de mail (placeholder)
-    await enviarMailPlaceholder({
+    await enviarMailCreacion({
       id: ticket.id,
       creadorNombre: ticket.creador.nombre,
       creadorEmail: ticket.creador.email,
       transportistaNombre: ticket.transportista.nombre,
       transportistaMail: ticket.transportista.mail,
+      aprobadorNombre: ticket.aprobador?.nombre,
       aprobadorEmail: ticket.aprobador?.email,
       origen: ticket.origen,
       destino: ticket.destino,

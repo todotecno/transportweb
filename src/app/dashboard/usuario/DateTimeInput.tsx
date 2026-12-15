@@ -11,8 +11,18 @@ interface DateTimeInputProps {
 }
 
 const MESES = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
 ];
 
 const DIAS_SEMANA = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
@@ -38,14 +48,24 @@ export default function DateTimeInput({
   const initialDate = parseISO(value);
 
   // Estados locales
-  const [selectedDay, setSelectedDay] = useState<number | null>(initialDate ? initialDate.getDate() : null);
-  const [selectedMonth, setSelectedMonth] = useState<number | null>(initialDate ? initialDate.getMonth() : null);
-  const [selectedYear, setSelectedYear] = useState<number | null>(initialDate ? initialDate.getFullYear() : null);
+  const [selectedDay, setSelectedDay] = useState<number | null>(
+    initialDate ? initialDate.getDate() : null
+  );
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(
+    initialDate ? initialDate.getMonth() : null
+  );
+  const [selectedYear, setSelectedYear] = useState<number | null>(
+    initialDate ? initialDate.getFullYear() : null
+  );
 
   // Mes y año que se están visualizando en el calendario
   const today = new Date();
-  const [viewMonth, setViewMonth] = useState<number>(initialDate ? initialDate.getMonth() : today.getMonth());
-  const [viewYear, setViewYear] = useState<number>(initialDate ? initialDate.getFullYear() : today.getFullYear());
+  const [viewMonth, setViewMonth] = useState<number>(
+    initialDate ? initialDate.getMonth() : today.getMonth()
+  );
+  const [viewYear, setViewYear] = useState<number>(
+    initialDate ? initialDate.getFullYear() : today.getFullYear()
+  );
 
   // Hora y minutos (formato 24h)
   const [hour, setHour] = useState<string>(
@@ -58,8 +78,12 @@ export default function DateTimeInput({
   // Calendario abierto / cerrado
   const [isOpen, setIsOpen] = useState(false);
 
-  // Sincronizar si cambia value desde afuera (ej: reset de formulario)
-  useEffect(() => {
+  // Sincronizar si cambia value desde afuera (ej: reset de formulario).
+  // Patrón "ajustar estado durante el render" de React: no necesita efecto y
+  // evita renders en cascada.
+  const [prevValue, setPrevValue] = useState(value);
+  if (value !== prevValue) {
+    setPrevValue(value);
     if (!value) {
       setSelectedDay(null);
       setSelectedMonth(null);
@@ -78,7 +102,7 @@ export default function DateTimeInput({
         setMinute(String(d.getMinutes()).padStart(2, '0'));
       }
     }
-  }, [value]);
+  }
 
   // Cerrar calendario al hacer click afuera
   useEffect(() => {
@@ -92,7 +116,13 @@ export default function DateTimeInput({
   }, []);
 
   // Notificar cambio al padre
-  const emitChange = (d: number | null, m: number | null, y: number | null, h: string, min: string) => {
+  const emitChange = (
+    d: number | null,
+    m: number | null,
+    y: number | null,
+    h: string,
+    min: string
+  ) => {
     if (d === null || m === null || y === null) {
       onChange('');
       return;
@@ -159,13 +189,13 @@ export default function DateTimeInput({
 
   return (
     <div className="relative" ref={containerRef}>
-      <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">
+      <label htmlFor={inputId} className="mb-1 block text-sm font-medium text-gray-700">
         {label} {required && <span className="text-red-500">*</span>}
       </label>
 
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row">
         {/* Selector de Fecha con DD/MM/AAAA */}
-        <div className="flex-1 relative">
+        <div className="relative flex-1">
           <div className="relative flex items-center">
             <input
               id={inputId}
@@ -174,14 +204,14 @@ export default function DateTimeInput({
               onClick={() => setIsOpen(!isOpen)}
               value={formattedDateText}
               placeholder="DD/MM/AAAA"
-              className={`w-full pl-3 pr-10 py-2 border rounded-lg shadow-sm text-gray-900 bg-white cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+              className={`w-full cursor-pointer rounded-lg border bg-white py-2 pl-3 pr-10 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 error ? 'border-red-500' : 'border-gray-300'
               }`}
             />
             <button
               type="button"
               onClick={() => setIsOpen(!isOpen)}
-              className="absolute right-2 text-gray-500 hover:text-gray-700 p-1 focus:outline-none"
+              className="absolute right-2 p-1 text-gray-500 hover:text-gray-700 focus:outline-none"
               title="Abrir calendario"
               aria-label="Abrir calendario"
             >
@@ -191,24 +221,24 @@ export default function DateTimeInput({
 
           {/* Popover del Calendario */}
           {isOpen && (
-            <div className="absolute z-50 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl p-4 w-72 left-0 sm:left-auto">
+            <div className="absolute left-0 z-50 mt-1 w-72 rounded-lg border border-gray-200 bg-white p-4 shadow-xl sm:left-auto">
               {/* Header: Mes, Año y navegación */}
-              <div className="flex items-center justify-between mb-3">
+              <div className="mb-3 flex items-center justify-between">
                 <button
                   type="button"
                   onClick={prevMonth}
-                  className="p-1 hover:bg-gray-100 rounded text-gray-600 font-bold"
+                  className="rounded p-1 font-bold text-gray-600 hover:bg-gray-100"
                   aria-label="Mes anterior"
                 >
                   ◀
                 </button>
-                <div className="font-semibold text-gray-800 text-sm">
+                <div className="text-sm font-semibold text-gray-800">
                   {MESES[viewMonth]} {viewYear}
                 </div>
                 <button
                   type="button"
                   onClick={nextMonth}
-                  className="p-1 hover:bg-gray-100 rounded text-gray-600 font-bold"
+                  className="rounded p-1 font-bold text-gray-600 hover:bg-gray-100"
                   aria-label="Mes siguiente"
                 >
                   ▶
@@ -216,7 +246,7 @@ export default function DateTimeInput({
               </div>
 
               {/* Días de la semana */}
-              <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-500 mb-1">
+              <div className="mb-1 grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-500">
                 {DIAS_SEMANA.map((d) => (
                   <div key={d} className="py-1">
                     {d}
@@ -235,9 +265,7 @@ export default function DateTimeInput({
                 {Array.from({ length: daysInMonth }).map((_, i) => {
                   const day = i + 1;
                   const isSelected =
-                    selectedDay === day &&
-                    selectedMonth === viewMonth &&
-                    selectedYear === viewYear;
+                    selectedDay === day && selectedMonth === viewMonth && selectedYear === viewYear;
                   const isToday =
                     today.getDate() === day &&
                     today.getMonth() === viewMonth &&
@@ -248,12 +276,12 @@ export default function DateTimeInput({
                       key={day}
                       type="button"
                       onClick={() => handleSelectDate(day)}
-                      className={`py-1.5 text-xs rounded-md font-medium transition-colors ${
+                      className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
                         isSelected
-                          ? 'bg-blue-600 text-white font-bold'
+                          ? 'bg-blue-600 font-bold text-white'
                           : isToday
-                          ? 'bg-blue-50 text-blue-700 font-bold hover:bg-blue-100'
-                          : 'text-gray-800 hover:bg-gray-100'
+                            ? 'bg-blue-50 font-bold text-blue-700 hover:bg-blue-100'
+                            : 'text-gray-800 hover:bg-gray-100'
                       }`}
                     >
                       {day}
@@ -263,7 +291,7 @@ export default function DateTimeInput({
               </div>
 
               {/* Botón rápido "Hoy" */}
-              <div className="mt-3 pt-2 border-t border-gray-100 text-center">
+              <div className="mt-3 border-t border-gray-100 pt-2 text-center">
                 <button
                   type="button"
                   onClick={() => {
@@ -271,7 +299,7 @@ export default function DateTimeInput({
                     setViewYear(today.getFullYear());
                     handleSelectDate(today.getDate());
                   }}
-                  className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                  className="text-xs font-medium text-blue-600 hover:text-blue-800"
                 >
                   Seleccionar Hoy
                 </button>
@@ -281,28 +309,28 @@ export default function DateTimeInput({
         </div>
 
         {/* Selector de Hora (24h) */}
-        <div className="flex items-center gap-1.5 bg-white border border-gray-300 rounded-lg px-2.5 py-1.5 shadow-sm sm:w-48 justify-center">
-          <label className="text-xs text-gray-500 font-medium mr-1">Hora:</label>
+        <div className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 shadow-sm sm:w-48">
+          <label className="mr-1 text-xs font-medium text-gray-500">Hora:</label>
           <select
             value={hour}
             onChange={(e) => handleHourChange(e.target.value)}
-            className="bg-transparent text-gray-900 font-medium text-sm focus:outline-none cursor-pointer"
+            className="cursor-pointer bg-transparent text-sm font-medium text-gray-900 focus:outline-none"
             aria-label="Hora"
           >
             {Array.from({ length: 24 }).map((_, i) => {
               const h = String(i).padStart(2, '0');
               return (
-                <option key={h} value={h} className="text-gray-900 bg-white">
+                <option key={h} value={h} className="bg-white text-gray-900">
                   {h}
                 </option>
               );
             })}
           </select>
-          <span className="text-gray-500 font-bold">:</span>
+          <span className="font-bold text-gray-500">:</span>
           <select
             value={minute}
             onChange={(e) => handleMinuteChange(e.target.value)}
-            className="bg-transparent text-gray-900 font-medium text-sm focus:outline-none cursor-pointer"
+            className="cursor-pointer bg-transparent text-sm font-medium text-gray-900 focus:outline-none"
             aria-label="Minutos"
           >
             {/* Intervalos de 5 min + valor inicial si no es múltiplo de 5 */}
@@ -311,7 +339,7 @@ export default function DateTimeInput({
               const initial = minute.padStart(2, '0');
               const minutes = base.includes(initial) ? base : [...base, initial].sort();
               return minutes.map((m) => (
-                <option key={m} value={m} className="text-gray-900 bg-white">
+                <option key={m} value={m} className="bg-white text-gray-900">
                   {m}
                 </option>
               ));

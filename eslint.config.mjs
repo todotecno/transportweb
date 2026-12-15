@@ -1,29 +1,25 @@
-import { dirname } from 'path';
-import { fileURLToPath } from 'url';
-import { FlatCompat } from '@eslint/eslintrc';
+import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
+import nextTypescript from 'eslint-config-next/typescript';
 import prettier from 'eslint-config-prettier/flat';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
-
+// eslint-config-next v16 exporta configs flat nativas: se importan directamente
+// (el bridge legacy @eslint/eslintrc no puede validarlas y crashea con
+// "Converting circular structure to JSON").
 const eslintConfig = [
   {
-    ignores: ['.next/**', 'out/**', 'build/**', 'coverage/**', 'node_modules/**', 'next-env.d.ts'],
+    ignores: ['coverage/**'],
   },
-  // Configuraciones compartidas de Next (core-web-vitals + tipos de TS)
-  ...compat.extends('next/core-web-vitals', 'next/typescript'),
-  // Desactiva reglas de ESLint que pelean con Prettier (siempre al final)
-  prettier,
+  // Configuraciones compartidas de Next (core-web-vitals + TS)
+  ...nextCoreWebVitals,
+  ...nextTypescript,
   {
     rules: {
       'react/no-unescaped-entities': 'off',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
     },
   },
+  // Desactiva reglas de ESLint que pelean con Prettier (siempre al final)
+  prettier,
 ];
 
 export default eslintConfig;
