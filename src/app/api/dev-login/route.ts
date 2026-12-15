@@ -8,7 +8,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { userId } = await request.json();
+    const bodyText = await request.text();
+    console.log('Raw body:', bodyText);
+    const { userId } = JSON.parse(bodyText);
 
     if (!userId || typeof userId !== 'string') {
       return NextResponse.json({ message: 'userId requerido' }, { status: 400 });

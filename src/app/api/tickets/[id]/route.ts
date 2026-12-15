@@ -81,7 +81,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
     }
 
-    const body = await request.json();
+    const bodyText = await request.text();
+    console.log('PATCH body:', bodyText);
+    const body = JSON.parse(bodyText);
     if (!validarPatch(body)) {
       return NextResponse.json(
         {
