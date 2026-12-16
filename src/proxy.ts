@@ -11,8 +11,10 @@ import { prisma } from '@/lib/prisma';
  * - /dashboard/aprobador: un usuario NORMAL queda redirigido a su propio
  *   dashboard (solo APROBADOR y ADMIN entran).
  * - /dashboard/usuario: APROBADOR y ADMIN quedan redirigidos a su dashboard
- *   de aprobación (ahora el único dashboard que necesitan; su función de
- *   tickets propios vive en la pestaña "Mi transporte").
+ *   principal (APROBADOR → /dashboard/aprobador, ADMIN → /dashboard/admin;
+ *   su función de tickets propios vive en la pestaña "Mi transporte").
+ * - /dashboard/admin (y /dashboard/admin/*): exclusivo de ADMIN; APROBADOR
+ *   va a /dashboard/aprobador y NORMAL a /dashboard/usuario.
  *
  * Si la BD no está disponible, el proxy no bloquea nada (NextResponse.next()):
  * cada página gestiona su degradación (redirección a /dev-login?error=db).
@@ -42,7 +44,11 @@ export async function proxy(request: NextRequest) {
   }
 
   // 2) Barreras de rol sobre los dashboards (una sola consulta de BD)
-  if (pathname.startsWith('/dashboard/aprobador') || pathname.startsWith('/dashboard/usuario')) {
+  if (
+    pathname.startsWith('/dashboard/aprobador') ||
+    pathname.startsWith('/dashboard/usuario') ||
+    pathname.startsWith('/dashboard/admin')
+  ) {
     let usuario: { rol: string } | null = null;
     try {
       usuario = await prisma.usuario.findUnique({
@@ -59,9 +65,18 @@ export async function proxy(request: NextRequest) {
     if (usuario?.rol === 'NORMAL' && pathname.startsWith('/dashboard/aprobador')) {
       return NextResponse.redirect(new URL('/dashboard/usuario', request.url));
     }
-    // APROBADOR/ADMIN aterrizan en el dashboard de aprobación
+    // El dashboard de administración es solo ADMIN
+    if (pathname.startsWith('/dashboard/admin') && usuario?.rol !== 'ADMIN') {
+      return NextResponse.redirect(
+        new URL(usuario?.rol === 'APROBADOR' ? '/dashboard/aprobador' : '/dashboard/usuario', request.url),
+      );
+    }
+    // APROBADOR/ADMIN aterrizan en su dashboard principal: APROBADOR en el de
+    // aprobación y ADMIN en el de administración (desde ahí llega a todo)
     if (usuario && usuario.rol !== 'NORMAL' && pathname.startsWith('/dashboard/usuario')) {
-      return NextResponse.redirect(new URL('/dashboard/aprobador', request.url));
+      return NextResponse.redirect(
+        new URL(usuario.rol === 'ADMIN' ? '/dashboard/admin' : '/dashboard/aprobador', request.url),
+      );
     }
   }
 

@@ -39,12 +39,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // APROBADOR y ADMIN aterrizan en su dashboard de aprobación;
-    // NORMAL aterrizan en el dashboard de tickets propios.
+    // ADMIN aterriza en su panel de administración (resumen mensual +
+    // listado completo de tickets); APROBADOR en el dashboard de aprobación;
+    // NORMAL en el dashboard de tickets propios.
     const redirect =
-      usuario.rol === 'APROBADOR' || usuario.rol === 'ADMIN'
-        ? '/dashboard/aprobador'
-        : '/dashboard/usuario';
+      usuario.rol === 'ADMIN'
+        ? '/dashboard/admin'
+        : usuario.rol === 'APROBADOR'
+          ? '/dashboard/aprobador'
+          : '/dashboard/usuario';
 
     return NextResponse.json({ success: true, redirect });
   } catch (error) {

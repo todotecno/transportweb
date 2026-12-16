@@ -1,0 +1,86 @@
+import { getSesionActual } from '@/lib/auth';
+import { getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario } from '@/lib/dashboard';
+import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
+import { redirect } from 'next/navigation';
+import DashboardAprobadorClient from '../aprobador/DashboardAprobadorClient';
+
+/**
+ * Resumen del mes actual: cantidad de tickets ACEPTADO con createdAt entre el
+ * primer y el último día del mes (ambos inclusive).
+ */
+async function getResumenMes() {
+  const ahora = new Date();
+  const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1, 0, 0, 0, 0);
+  // Día 0 del mes siguiente = último día del mes actual; se cubre hasta 23:59:59.999
+  const finMes = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0, 23, 59, 59, 999);
+
+  const totalAceptadosMes = await prisma.ticket.count({
+    where: {
+      estado: 'ACEPTADO',
+      createdAt: { gte: inicioMes, lte: finMes },
+    },
+  });
+
+  const etiquetaMes = ahora.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+  return { totalAceptadosMes, etiquetaMes };
+}
+
+export default async function DashboardAdminPage() {
+  let sesion: Awaited<ReturnType<typeof getSesionActual>>;
+
+  try {
+    sesion = await getSesionActual();
+  } catch (error) {
+    // DB no disponible: redirigir al login con aviso
+    if (esErrorDBNoDisponible(error)) {
+      redirect('/dev-login?error=db');
+    }
+    throw error;
+  }
+
+  if (!sesion) {
+    redirect('/dev-login');
+  }
+
+  // El panel de administración es exclusivo de ADMIN; los demás roles vuelven
+  // a su dashboard correspondiente (defensa en profundidad: el proxy también).
+  if (sesion.rol !== 'ADMIN') {
+    redirect(sesion.rol === 'APROBADOR' ? '/dashboard/aprobador' : '/dashboard/usuario');
+  }
+
+  let pendientes: Awaited<ReturnType<typeof getTicketsPendientesRevisar>> = [];
+  let transportistas: Awaited<ReturnType<typeof getTransportistas>> = [];
+  let ticketsPropios: Awaited<ReturnType<typeof getTicketsUsuario>> = [];
+  let resumenMes: Awaited<ReturnType<typeof getResumenMes>> = { totalAceptadosMes: 0, etiquetaMes: '' };
+
+  try {
+    [pendientes, transportistas, ticketsPropios, resumenMes] = await Promise.all([
+      getTicketsPendientesRevisar(sesion.id, 'ADMIN'),
+      getTransportistas(),
+      getTicketsUsuario(sesion.id),
+      getResumenMes(),
+    ]);
+  } catch (error) {
+    // DB no disponible: redirigir al login con aviso
+    if (esErrorDBNoDisponible(error)) {
+      redirect('/dev-login?error=db');
+    }
+    throw error;
+  }
+
+  // Reúsa el dashboard de aprobador; solo el admin ve el resumen mensual y el
+  // acceso a la lista completa de tickets (en pestaña nueva).
+  return (
+    <DashboardAprobadorClient
+      initialPendientes={pendientes}
+      initialTransportistas={transportistas}
+      initialTicketsPropios={ticketsPropios}
+      usuarioNombre={sesion.nombre}
+      usuarioRol={sesion.rol}
+      tituloPanel="Panel de Administración"
+      totalAceptadosMes={resumenMes.totalAceptadosMes}
+      etiquetaMes={resumenMes.etiquetaMes}
+      verTodosTicketsUrl="/dashboard/admin/tickets"
+    />
+  );
+}

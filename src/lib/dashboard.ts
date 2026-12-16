@@ -1,0 +1,97 @@
+import { prisma } from '@/lib/prisma';
+
+/**
+ * Select compartido de los dashboards de revisión (aprobador y admin):
+ * los mismos campos para las dos bandejas, y las mismas relaciones.
+ */
+export const SELECT_TICKET_REVISAR = {
+  id: true,
+  numero: true,
+  origen: true,
+  origenLat: true,
+  origenLng: true,
+  destino: true,
+  destinoLat: true,
+  destinoLng: true,
+  fechaHora: true,
+  motivo: true,
+  observaciones: true,
+  estado: true,
+  motivoRechazo: true,
+  createdAt: true,
+  updatedAt: true,
+  creador: { select: { nombre: true, email: true, grupoId: true } },
+  transportista: { select: { nombre: true, mail: true } },
+  aprobador: { select: { nombre: true, email: true } },
+} as const;
+
+/**
+ * Tickets PENDIENTE a revisar según el rol:
+ * - ADMIN: la bandeja completa (incluye tickets de usuarios SIN grupo, que no
+ *   están asignados a ningún aprobador).
+ * - APROBADOR: tickets de usuarios cuyo grupo lo tenga (a él o a su delegado)
+ *   como aprobador: GrupoAprobador con aprobadorId = usuario o
+ *   delegadoId = usuario.
+ */
+export async function getTicketsPendientesRevisar(usuarioId: string, rol: 'APROBADOR' | 'ADMIN') {
+  if (rol === 'ADMIN') {
+    return prisma.ticket.findMany({
+      where: { estado: 'PENDIENTE' },
+      select: SELECT_TICKET_REVISAR,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  const accesos = await prisma.grupoAprobador.findMany({
+    where: {
+      OR: [{ aprobadorId: usuarioId }, { delegadoId: usuarioId }],
+    },
+    select: { grupoId: true },
+  });
+
+  const grupoIds = accesos.map((a) => a.grupoId);
+  if (grupoIds.length === 0) return [];
+
+  return prisma.ticket.findMany({
+    where: {
+      estado: 'PENDIENTE',
+      creador: { grupoId: { in: grupoIds } },
+    },
+    select: SELECT_TICKET_REVISAR,
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+/** Transportistas para el selector del modal "Requerir Transporte" */
+export async function getTransportistas() {
+  return prisma.transportista.findMany({
+    select: { id: true, nombre: true },
+    orderBy: { nombre: 'asc' },
+  });
+}
+
+/** Tickets creados por el usuario actual (para la pestaña "Mi transporte") */
+export async function getTicketsUsuario(creadorId: string) {
+  return prisma.ticket.findMany({
+    where: { creadorId },
+    select: {
+      id: true,
+      numero: true,
+      origen: true,
+      origenLat: true,
+      origenLng: true,
+      destino: true,
+      destinoLat: true,
+      destinoLng: true,
+      fechaHora: true,
+      motivo: true,
+      observaciones: true,
+      estado: true,
+      motivoRechazo: true,
+      createdAt: true,
+      updatedAt: true,
+      transportista: { select: { nombre: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}

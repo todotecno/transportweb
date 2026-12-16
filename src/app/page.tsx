@@ -41,6 +41,11 @@ export default function Home() {
                   propios tickets (aprobador o admin)
                 </Link>
               </li>
+              <li>
+                <Link href="/dashboard/admin" className="font-medium text-blue-600 underline">
+                  /dashboard/admin — resumen mensual y listado completo de tickets (admin)
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

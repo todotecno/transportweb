@@ -1,0 +1,324 @@
+'use client';
+
+import { FormEvent, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  estadoConfig,
+  formatFecha,
+  formatTrayecto,
+  formatoNumero,
+} from '../../aprobador/DashboardAprobadorClient';
+
+export interface TicketLista {
+  id: number;
+  numero: number;
+  origen: string;
+  origenLat: number | null;
+  origenLng: number | null;
+  destino: string;
+  destinoLat: number | null;
+  destinoLng: number | null;
+  fechaHora: string | Date;
+  estado: 'PENDIENTE' | 'ACEPTADO' | 'DENEGADO';
+  motivoRechazo: string | null;
+  createdAt: string | Date;
+  creador: { nombre: string; email: string };
+  transportista: { nombre: string };
+  aprobador: { nombre: string } | null;
+}
+
+export interface UsuarioFiltro {
+  id: string;
+  nombre: string;
+  email: string;
+}
+
+export interface FiltrosTickets {
+  estado: string;
+  usuario: string;
+  desde: string; // YYYY-MM-DD o ''
+  hasta: string; // YYYY-MM-DD o ''
+}
+
+interface TicketsAdminClientProps {
+  tickets: TicketLista[];
+  total: number;
+  totalPaginas: number;
+  paginaActual: number;
+  pageSize: number;
+  usuarios: UsuarioFiltro[];
+  filtros: FiltrosTickets;
+}
+
+/**
+ * Distancia como columna calculada a futuro (p. ej. `distanciaKm` en el
+ * modelo Ticket). Mientras el campo no exista en el schema, se muestra un
+ * placeholder; si aparece, esta misma función la mostraría sin cambios.
+ */
+function distanciaDe(ticket: TicketLista): string | null {
+  const d = (ticket as TicketLista & { distanciaKm?: number | null }).distanciaKm;
+  return d != null ? `${d.toFixed(1)} km` : null;
+}
+
+function construirUrl(filtros: FiltrosTickets, page?: number) {
+  const q = new URLSearchParams();
+  if (filtros.estado) q.set('estado', filtros.estado);
+  if (filtros.usuario) q.set('usuario', filtros.usuario);
+  if (filtros.desde) q.set('desde', filtros.desde);
+  if (filtros.hasta) q.set('hasta', filtros.hasta);
+  if (page !== undefined && page > 1) q.set('page', String(page));
+  const qs = q.toString();
+  return qs ? `/dashboard/admin/tickets?${qs}` : '/dashboard/admin/tickets';
+}
+
+export default function TicketsAdminClient({
+  tickets,
+  total,
+  totalPaginas,
+  paginaActual,
+  pageSize,
+  usuarios,
+  filtros,
+}: TicketsAdminClientProps) {
+  const router = useRouter();
+  // La URL es la fuente de verdad de los filtros. Al cambiar los filtros, la
+  // página de servidor pasa una `key` distinta (ver AdminTicketsPage) y este
+  // componente se remonta, reiniciando el formulario con los filtros activos.
+  const [form, setForm] = useState<FiltrosTickets>(filtros);
+
+  const hayFiltros = filtros.estado || filtros.usuario || filtros.desde || filtros.hasta;
+  const inicio = total === 0 ? 0 : (paginaActual - 1) * pageSize + 1;
+  const fin = Math.min(paginaActual * pageSize, total);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const q = new URLSearchParams();
+    if (form.estado) q.set('estado', form.estado);
+    if (form.usuario) q.set('usuario', form.usuario);
+    if (form.desde) q.set('desde', form.desde);
+    if (form.hasta) q.set('hasta', form.hasta);
+    const qs = q.toString();
+    router.push(qs ? `/dashboard/admin/tickets?${qs}` : '/dashboard/admin/tickets');
+  };
+
+  const opcionesUsuario = useMemo(
+    () =>
+      usuarios.map((u) => ({
+        value: u.id,
+        label: `${u.nombre} (${u.email})`,
+      })),
+    [usuarios],
+  );
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <header className="mb-6">
+        <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2 shadow-sm">
+          <div className="flex items-center gap-3">
+            <Link href="/dashboard/admin" className="text-sm font-medium text-blue-600 hover:text-blue-800">
+              ← Panel de administración
+            </Link>
+            <span className="text-base font-semibold text-gray-900">Todos los tickets</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-gray-600">{total} tickets{hayFiltros ? ' (filtrados)' : ''}</span>
+            <Link href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
+              Cambiar usuario
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {/* Filtros */}
+        <form
+          onSubmit={handleSubmit}
+          className="mb-6 grid grid-cols-1 gap-3 rounded-xl border bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5"
+        >
+          <div>
+            <label htmlFor="filtro-estado" className="mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500">
+              Estado
+            </label>
+            <select
+              id="filtro-estado"
+              value={form.estado}
+              onChange={(e) => setForm((p) => ({ ...p, estado: e.target.value }))}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Todos</option>
+              <option value="PENDIENTE">Pendiente</option>
+              <option value="ACEPTADO">Aceptado</option>
+              <option value="DENEGADO">Denegado</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="filtro-usuario" className="mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500">
+              Usuario
+            </label>
+            <select
+              id="filtro-usuario"
+              value={form.usuario}
+              onChange={(e) => setForm((p) => ({ ...p, usuario: e.target.value }))}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Todos</option>
+              {opcionesUsuario.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="filtro-desde" className="mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500">
+              Fecha desde
+            </label>
+            <input
+              id="filtro-desde"
+              type="date"
+              value={form.desde}
+              onChange={(e) => setForm((p) => ({ ...p, desde: e.target.value }))}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label htmlFor="filtro-hasta" className="mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500">
+              Fecha hasta
+            </label>
+            <input
+              id="filtro-hasta"
+              type="date"
+              value={form.hasta}
+              onChange={(e) => setForm((p) => ({ ...p, hasta: e.target.value }))}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="flex items-end gap-2">
+            <button
+              type="submit"
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Filtrar
+            </button>
+            {hayFiltros && (
+              <Link
+                href="/dashboard/admin/tickets"
+                className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
+              >
+                Limpiar
+              </Link>
+            )}
+          </div>
+        </form>
+
+        {/* Tabla paginada */}
+        <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
+          {tickets.length === 0 ? (
+            <div className="p-12 text-center">
+              <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <h3 className="mt-2 text-sm font-medium text-gray-900">No hay tickets</h3>
+              <p className="mt-1 text-sm text-gray-500">
+                {hayFiltros ? 'No hay tickets que coincidan con los filtros seleccionados.' : 'Aún no se crearon tickets.'}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">N° Ticket</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Usuario</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Trayecto</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Fecha / Hora</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Empresa</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Aprobador</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Estado</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Distancia</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 bg-white">
+                  {tickets.map((t) => {
+                    const distancia = distanciaDe(t);
+                    return (
+                      <tr key={t.id} className="hover:bg-gray-50">
+                        <td className="whitespace-nowrap px-6 py-4 text-sm">
+                          <Link
+                            href={`/tickets/${t.numero}`}
+                            className="font-medium text-blue-600 hover:text-blue-800 hover:underline"
+                          >
+                            #{formatoNumero(t.numero)}
+                          </Link>
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">{t.creador.nombre}</td>
+                        <td className="max-w-xs truncate px-6 py-4 text-sm text-gray-600">
+                          {formatTrayecto(t.origen, t.destino)}
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">{formatFecha(t.fechaHora)}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">{t.transportista.nombre}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">{t.aprobador?.nombre ?? '—'}</td>
+                        <td className="px-6 py-4">
+                          <span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${estadoConfig[t.estado].className}`}>
+                            {estadoConfig[t.estado].label}
+                          </span>
+                          {t.estado === 'DENEGADO' && t.motivoRechazo && (
+                            <p className="mt-1 max-w-xs text-xs text-red-600">Motivo: {t.motivoRechazo}</p>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm">
+                          {distancia ? (
+                            <span className="text-gray-900">{distancia}</span>
+                          ) : (
+                            <span className="text-gray-400" title="Distancia calculada (columna prevista a futuro)">
+                              —
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Paginación */}
+          {total > 0 && (
+            <div className="flex items-center justify-between border-t border-gray-200 px-4 py-3">
+              <p className="text-sm text-gray-600">
+                Mostrando {inicio}–{fin} de {total} tickets
+              </p>
+              <div className="flex items-center gap-2">
+                {paginaActual > 1 ? (
+                  <Link
+                    href={construirUrl(filtros, paginaActual - 1)}
+                    className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200"
+                  >
+                    ← Anterior
+                  </Link>
+                ) : (
+                  <span className="rounded-lg bg-gray-50 px-3 py-1.5 text-sm font-medium text-gray-300">← Anterior</span>
+                )}
+                <span className="text-sm text-gray-600">
+                  Página {paginaActual} de {totalPaginas}
+                </span>
+                {paginaActual < totalPaginas ? (
+                  <Link
+                    href={construirUrl(filtros, paginaActual + 1)}
+                    className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200"
+                  >
+                    Siguiente →
+                  </Link>
+                ) : (
+                  <span className="rounded-lg bg-gray-50 px-3 py-1.5 text-sm font-medium text-gray-300">Siguiente →</span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

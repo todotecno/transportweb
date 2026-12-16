@@ -102,7 +102,7 @@ transportweb/                    (raíz del repo)
 | `Usuario`, `Grupo`, `GrupoAprobador`, `Transportista`, `Ticket` | ✅ Implementados y migrados |
 | Delegación de grupos (`delegadoId`) | ✅ En schema, pendiente UI/lógica |
 | Envío de mails automáticos | ✅ Implementado con Nodemailer (`src/lib/mail.ts`; variables SMTP en `.env`, se omiten y loguean si no hay SMTP configurado) |
-| Dashboard por rol + filtros | ⏳ Pendiente |
+| Dashboard por rol + filtros | ✅ Implementado — `/dashboard/aprobador` (APROBADOR/ADMIN: revisión de pendientes + "Mi transporte"), `/dashboard/usuario` (NORMAL), y `/dashboard/admin` (ADMIN: resumen mensual + `/dashboard/admin/tickets` con filtros y paginación) |
 
 ## Seguridad (Next.js 15)
 

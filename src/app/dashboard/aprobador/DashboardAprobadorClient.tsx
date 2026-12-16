@@ -3,6 +3,7 @@
 import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import AddressAutocomplete from '../usuario/AddressAutocomplete';
 import DateTimeInput from '../usuario/DateTimeInput';
 
@@ -59,11 +60,19 @@ interface DashboardAprobadorClientProps {
   initialTicketsPropios: TicketPropio[];
   usuarioNombre: string;
   usuarioRol: 'APROBADOR' | 'ADMIN';
+  /** Solo el dashboard admin: título del panel (por defecto "Panel de Aprobación"). */
+  tituloPanel?: string;
+  /** Solo el dashboard admin: resumen de tickets ACEPTADOS del mes actual. */
+  totalAceptadosMes?: number;
+  /** Solo el dashboard admin: etiqueta del mes actual (p. ej. "diciembre 2026"). */
+  etiquetaMes?: string;
+  /** Solo el dashboard admin: URL de la vista "Ver todos los tickets" (pestaña nueva). */
+  verTodosTicketsUrl?: string;
 }
 
 type EstadoTicket = 'PENDIENTE' | 'ACEPTADO' | 'DENEGADO';
 
-const estadoConfig: Record<EstadoTicket, { label: string; className: string }> = {
+export const estadoConfig: Record<EstadoTicket, { label: string; className: string }> = {
   PENDIENTE: { label: 'Pendiente', className: 'bg-amber-100 text-amber-800' },
   ACEPTADO: { label: 'Aceptado', className: 'bg-green-100 text-green-800' },
   DENEGADO: { label: 'Denegado', className: 'bg-red-100 text-red-800' },
@@ -82,7 +91,7 @@ interface FormData {
   observaciones: string;
 }
 
-const formatFecha = (fecha: string | Date) => {
+export const formatFecha = (fecha: string | Date) => {
   return new Date(fecha).toLocaleString('es-AR', {
     day: '2-digit',
     month: '2-digit',
@@ -100,8 +109,8 @@ const claseBadgeEstado = (estado: TicketRevisar['estado']) => {
   }
 };
 
-const formatTrayecto = (origen: string, destino: string) => `${origen} → ${destino}`;
-const formatoNumero = (numero: number) => numero.toString().padStart(6, '0');
+export const formatTrayecto = (origen: string, destino: string) => `${origen} → ${destino}`;
+export const formatoNumero = (numero: number) => numero.toString().padStart(6, '0');
 
 function Fila({ etiqueta, valor }: { etiqueta: string; valor: React.ReactNode }) {
   return (
@@ -118,6 +127,10 @@ export default function DashboardAprobadorClient({
   initialTicketsPropios,
   usuarioNombre,
   usuarioRol,
+  tituloPanel,
+  totalAceptadosMes,
+  etiquetaMes,
+  verTodosTicketsUrl,
 }: DashboardAprobadorClientProps) {
   const [activeTab, setActiveTab] = useState<'revision' | 'mi-transporte'>('revision');
   const [ticketsPendientes, setTicketsPendientes] = useState(initialPendientes);
@@ -138,6 +151,8 @@ export default function DashboardAprobadorClient({
   });
   const [errors, setErrors] = useState<Partial<FormData>>({});
   const [mapMode, setMapMode] = useState<'origen' | 'destino' | null>(null);
+
+  const pathname = usePathname();
 
   useEffect(() => { if (exito) { const t = setTimeout(() => setExito(null), 5000); return () => clearTimeout(t); } }, [exito]);
 
@@ -170,7 +185,17 @@ export default function DashboardAprobadorClient({
     <div className="min-h-screen bg-gray-50">
       <header className="mb-6">
         <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2 shadow-sm">
-          <span className="text-base font-semibold text-gray-900">Panel de Aprobación</span>
+          <div className="flex items-center gap-3">
+            <span className="text-base font-semibold text-gray-900">{tituloPanel ?? 'Panel de Aprobación'}</span>
+            {usuarioRol === 'ADMIN' && pathname !== '/dashboard/admin' && (
+              <Link
+                href="/dashboard/admin"
+                className="rounded-lg bg-purple-100 px-3 py-1 text-xs font-medium text-purple-700 hover:bg-purple-200"
+              >
+                Panel de Administración
+              </Link>
+            )}
+          </div>
           <div className="flex items-center gap-3">
             <span className="text-sm text-gray-600">
               {usuarioNombre} <span className="text-gray-400">({usuarioRol})</span>
@@ -183,6 +208,36 @@ export default function DashboardAprobadorClient({
       </header>
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         {exito && <div className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">{exito}</div>}
+        {totalAceptadosMes !== undefined && (
+          <section className="mb-6 rounded-xl border bg-white p-5 shadow-sm">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-medium uppercase tracking-wide text-gray-500">
+                  Resumen del mes{etiquetaMes ? ` — ${etiquetaMes}` : ''}
+                </h2>
+                <p className="mt-2 flex items-center gap-2">
+                  <span className="text-3xl font-bold text-gray-900">{totalAceptadosMes}</span>
+                  <span className="text-sm text-gray-600">
+                    tickets <span className="inline-flex rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">ACEPTADO</span> del mes
+                  </span>
+                </p>
+              </div>
+              {verTodosTicketsUrl && (
+                <Link
+                  href={verTodosTicketsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 self-start rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:self-center"
+                >
+                  Ver todos los tickets
+                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </Link>
+              )}
+            </div>
+          </section>
+        )}
         <div className="mb-6 border-b border-gray-200">
           <nav className="flex gap-8" aria-label="Pestañas del dashboard">
             <button onClick={() => setActiveTab('revision')} className={`flex items-center gap-2 px-1 py-4 border-b-2 font-medium text-sm transition-colors ${activeTab === 'revision' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}><svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>Revisión{ticketsPendientes.length > 0 && <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">{ticketsPendientes.length}</span>}</button>
