@@ -210,27 +210,39 @@ export async function mailTicketCreado(t: TicketMailData): Promise<boolean> {
 }
 
 /**
- * Ticket ACEPTADO: avisa al USUARIO, al APROBADOR que lo resolvió y a la
- * EMPRESA DE TRANSPORTE (con los datos del traslado para organizarlo).
- * Devuelve false si no se pudo enviar.
+ * Ticket ACEPTADO: avisa al USUARIO y al APROBADOR (mail interno) y, por
+ * separado, a la EMPRESA DE TRANSPORTE con los datos del traslado.
+ * Devuelve false si alguno de los dos envíos falla.
  */
 export async function mailTicketAceptado(t: TicketMailData): Promise<boolean> {
-  const destinatarios: string[] = [
+  const internos: string[] = [
     t.usuario.email,
     ...(t.aprobador?.email ? [t.aprobador.email] : []),
-    t.empresa.mail,
   ];
 
-  const cuerpo = `
+  // 1) Mail para el usuario y el aprobador
+  const cuerpoInterno = `
     <p>Hola ${esc(t.usuario.nombre)},</p>
     <p>Tu ticket de transporte fue <strong>ACEPTADO</strong>${t.aprobador ? ` por ${esc(t.aprobador.nombre)}` : ''}. La empresa de transporte fue notificada y organizará el traslado.</p>
     ${htmlEncabezado(t)}
     ${htmlDatosViaje(t)}
   `;
 
-  return enviarMail(destinatarios, `Ticket de transporte #${t.numero} aceptado`, htmlMail(cuerpo));
-}
+  // 2) Mail para la empresa de transporte (sin link interno ni mails de empleados)
+  const cuerpoEmpresa = `
+    <p>Hola ${esc(t.empresa.nombre)},</p>
+    <p>Se aprobó un nuevo pedido de transporte. Por favor coordinen el traslado con los siguientes datos.</p>
+    <p><strong>Ticket de transporte #${t.numero}</strong> — Pasajero: <strong>${esc(t.usuario.nombre)}</strong></p>
+    ${htmlDatosViaje(t)}
+  `;
 
+  const [okInterno, okEmpresa] = await Promise.all([
+    enviarMail(internos, `Ticket de transporte #${t.numero} aceptado`, htmlMail(cuerpoInterno)),
+    enviarMail([t.empresa.mail], `Nuevo pedido de transporte #${t.numero}`, htmlMail(cuerpoEmpresa)),
+  ]);
+
+  return okInterno && okEmpresa;
+}
 /**
  * Ticket DENEGADO: avisa al USUARIO y al APROBADOR con el motivo del rechazo.
  * Devuelve false si no se pudo enviar.

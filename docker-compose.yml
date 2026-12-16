@@ -16,5 +16,12 @@ services:
       timeout: 5s
       retries: 5
 
+  mailpit:
+    image: axllent/mailpit
+    container_name: transportweb_mailpit
+    ports:
+      - '1025:1025' # SMTP (what the app sends to)
+      - '8025:8025' # Web UI (where you read the emails)
+
 volumes:
   postgres_data:
