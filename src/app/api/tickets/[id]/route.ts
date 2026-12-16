@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
 import { esErrorDBNoDisponible } from '@/lib/prisma';
-import { enviarMailTicket, MailDestinatario } from '@/lib/mail';
+import { mailTicketAceptado, mailTicketRechazado, TicketMailData } from '@/lib/mail';
 
 interface PatchTicketBody {
   estado: 'ACEPTADO' | 'DENEGADO';
@@ -132,46 +132,36 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     // Datos de la relación ya leídos arriba (no cambian con la actualización)
     const actualizado = { ...ticket, estado: body.estado, motivoRechazo, aprobadorId: sesion.id };
 
-    // Disparar envío de mails (placeholder). El mail es un efecto secundario:
-    // si falla, no invalida la resolución del ticket (ya quedó en BD).
-    // Cuando se implemente SMTP real (ver src/lib/mail.ts), un fallo de envío
-    // se loguea y se reporta a la UI en vez de devolver 500.
-    const destinatarios: MailDestinatario[] = [
-      { rol: 'USUARIO', nombre: ticket.creador.nombre, mail: ticket.creador.email },
-      {
-        rol: 'APROBADOR',
-        nombre: sesion.nombre,
-        mail: sesion.email,
-      },
-    ];
-
-    if (body.estado === 'ACEPTADO') {
-      destinatarios.push({
-        rol: 'TRANSPORTISTA',
-        nombre: actualizado.transportista.nombre,
-        mail: actualizado.transportista.mail,
-      });
-    }
-
+    // Disparar envío de la notificación. El mail es un efecto secundario:
+    // si falla (o no hay SMTP configurado), no invalida la resolución del
+    // ticket (ya quedó en BD) y se avisa a la UI vía mailOk.
     let mailOk = true;
     try {
-      await enviarMailTicket({
-        ticketId: actualizado.id,
-        estado: body.estado,
-        motivoRechazo: body.estado === 'DENEGADO' ? (motivoRechazo ?? undefined) : undefined,
-        destinatarios,
-        resumen: {
-          trayecto: `${actualizado.origen} → ${actualizado.destino}`,
-          empresa: actualizado.transportista.nombre,
-          fechaHora: actualizado.fechaHora,
-          motivo: actualizado.motivo,
-          observaciones: actualizado.observaciones ?? undefined,
-        },
-        linkRevision: '/dashboard/usuario',
-      });
+      const datos: Omit<TicketMailData, 'estado'> = {
+        id: actualizado.id,
+        numero: actualizado.numero,
+        origen: actualizado.origen,
+        destino: actualizado.destino,
+        fechaHora: actualizado.fechaHora,
+        motivo: actualizado.motivo,
+        observaciones: actualizado.observaciones,
+        empresa: { nombre: actualizado.transportista.nombre, mail: actualizado.transportista.mail },
+        usuario: { nombre: actualizado.creador.nombre, email: actualizado.creador.email },
+        // El aprobador notificado es quien resolvió el ticket
+        aprobador: { nombre: sesion.nombre, email: sesion.email },
+      };
+
+      if (body.estado === 'ACEPTADO') {
+        mailOk = await mailTicketAceptado({ ...datos, estado: 'ACEPTADO' });
+      } else {
+        mailOk = await mailTicketRechazado({ ...datos, estado: 'DENEGADO', motivoRechazo });
+      }
     } catch (mailError) {
       mailOk = false;
-      console.error(`[tickets] No se pudo enviar el mail de notificación del ticket #${actualizado.id}:`, mailError);
+      console.error(
+        `[tickets] No se pudo enviar el mail de notificación del ticket #${actualizado.numero}:`,
+        mailError
+      );
     }
 
     return NextResponse.json({ ...actualizado, mailOk });

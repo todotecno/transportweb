@@ -70,7 +70,9 @@ transportweb/                    (raíz del repo)
 └── src/
     ├── app/                     # App Router (layout, page, globals.css)
     └── lib/
-        └── prisma.ts            # Cliente Prisma singleton
+        ├── prisma.ts            # Cliente Prisma singleton
+        ├── mail.ts              # Mails de tickets (Nodemailer/SMTP por env vars)
+        └── auth.ts              # Sesión de desarrollo (cookies firmadas HMAC)
 ```
 
 ## Estado de la base de datos
@@ -99,7 +101,7 @@ transportweb/                    (raíz del repo)
 | ------ | ------ |
 | `Usuario`, `Grupo`, `GrupoAprobador`, `Transportista`, `Ticket` | ✅ Implementados y migrados |
 | Delegación de grupos (`delegadoId`) | ✅ En schema, pendiente UI/lógica |
-| Envío de mails automáticos | ⏳ Pendiente |
+| Envío de mails automáticos | ✅ Implementado con Nodemailer (`src/lib/mail.ts`; variables SMTP en `.env`, se omiten y loguean si no hay SMTP configurado) |
 | Dashboard por rol + filtros | ⏳ Pendiente |
 
 ## Seguridad (Next.js 15)

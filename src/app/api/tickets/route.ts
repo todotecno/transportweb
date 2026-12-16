@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
 import { esErrorDBNoDisponible } from '@/lib/prisma';
-import { enviarMailTicket, MailDestinatario } from '@/lib/mail';
+import { mailTicketCreado } from '@/lib/mail';
 
 interface CreateTicketBody {
   transportistaId: string;
@@ -64,48 +64,6 @@ async function encontrarAprobador(grupoId: string | null): Promise<string | null
   return admin?.id ?? null;
 }
 
-async function enviarMailCreacion(ticket: {
-  id: number;
-  creadorNombre: string;
-  creadorEmail: string;
-  transportistaNombre: string;
-  transportistaMail: string;
-  aprobadorNombre?: string;
-  aprobadorEmail?: string;
-  origen: string;
-  destino: string;
-  fechaHora: Date;
-  motivo: string;
-  observaciones?: string;
-}) {
-  // Se notifica al usuario creador y al aprobador asignado (Idea.txt)
-  const destinatarios: MailDestinatario[] = [
-    { rol: 'USUARIO', nombre: ticket.creadorNombre, mail: ticket.creadorEmail },
-    { rol: 'TRANSPORTISTA', nombre: ticket.transportistaNombre, mail: ticket.transportistaMail },
-  ];
-  if (ticket.aprobadorNombre && ticket.aprobadorEmail) {
-    destinatarios.push({
-      rol: 'APROBADOR',
-      nombre: ticket.aprobadorNombre,
-      mail: ticket.aprobadorEmail,
-    });
-  }
-
-  await enviarMailTicket({
-    ticketId: ticket.id,
-    estado: 'PENDIENTE',
-    destinatarios,
-    resumen: {
-      trayecto: `${ticket.origen} → ${ticket.destino}`,
-      empresa: ticket.transportistaNombre,
-      fechaHora: ticket.fechaHora,
-      motivo: ticket.motivo,
-      observaciones: ticket.observaciones,
-    },
-    linkRevision: '/dashboard/usuario',
-  });
-}
-
 export async function POST(request: NextRequest) {
   try {
     // Verificar sesión de desarrollo
@@ -123,7 +81,10 @@ export async function POST(request: NextRequest) {
     try {
       body = JSON.parse(await request.text());
     } catch {
-      return NextResponse.json({ message: 'El cuerpo de la petición no es JSON válido' }, { status: 400 });
+      return NextResponse.json(
+        { message: 'El cuerpo de la petición no es JSON válido' },
+        { status: 400 }
+      );
     }
 
     if (!validarTicket(body)) {
@@ -166,27 +127,30 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Disparar envío de mail (placeholder). El mail es un efecto secundario:
-    // si falla, no invalida la creación del ticket (ya quedó en BD).
+    // Disparar envío de mail al aprobador. El mail es un efecto secundario:
+    // si falla (o no hay SMTP configurado), no invalida la creación del
+    // ticket (ya quedó en BD) y se avisa a la UI vía mailOk.
     let mailOk = true;
     try {
-      await enviarMailCreacion({
+      mailOk = await mailTicketCreado({
         id: ticket.id,
-        creadorNombre: ticket.creador.nombre,
-        creadorEmail: ticket.creador.email,
-        transportistaNombre: ticket.transportista.nombre,
-        transportistaMail: ticket.transportista.mail,
-        aprobadorNombre: ticket.aprobador?.nombre,
-        aprobadorEmail: ticket.aprobador?.email,
+        numero: ticket.numero,
+        estado: ticket.estado,
         origen: ticket.origen,
         destino: ticket.destino,
         fechaHora: ticket.fechaHora,
         motivo: ticket.motivo,
-        observaciones: ticket.observaciones ?? undefined,
+        observaciones: ticket.observaciones,
+        empresa: { nombre: ticket.transportista.nombre, mail: ticket.transportista.mail },
+        usuario: { nombre: ticket.creador.nombre, email: ticket.creador.email },
+        aprobador: ticket.aprobador,
       });
     } catch (mailError) {
       mailOk = false;
-      console.error(`[tickets] No se pudo enviar el mail de creación del ticket #${ticket.id}:`, mailError);
+      console.error(
+        `[tickets] No se pudo enviar el mail de creación del ticket #${ticket.numero}:`,
+        mailError
+      );
     }
 
     return NextResponse.json({ ...ticket, mailOk }, { status: 201 });
