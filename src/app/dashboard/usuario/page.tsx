@@ -55,9 +55,11 @@ export default async function DashboardUsuarioPage() {
     redirect('/dev-login');
   }
 
-  // NORMAL, APROBADOR y ADMIN pueden acceder (el dashboard admin incluye funciones de usuario)
-  if (sesion.rol !== 'NORMAL' && sesion.rol !== 'APROBADOR' && sesion.rol !== 'ADMIN') {
-    redirect('/dev-login');
+  // Solo NORMAL usa este dashboard: APROBADOR y ADMIN tienen su propio
+  // dashboard de aprobación, que ya incluye la pestaña "Mi transporte"
+  // con sus tickets propios.
+  if (sesion.rol !== 'NORMAL') {
+    redirect('/dashboard/aprobador');
   }
 
   let transportistas: { id: string; nombre: string }[] = [];

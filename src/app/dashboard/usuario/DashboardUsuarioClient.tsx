@@ -5,7 +5,6 @@ import { Ticket, Transportista } from '@prisma/client';
 import dynamic from 'next/dynamic';
 import AddressAutocomplete from './AddressAutocomplete';
 import DateTimeInput from './DateTimeInput';
-import DashboardNav from '@/components/DashboardNav';
 
 // MapPicker solo en cliente (Leaflet usa window)
 const MapPicker = dynamic(() => import('./MapPicker'), { ssr: false });
@@ -177,28 +176,24 @@ export default function DashboardUsuarioClient({
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      {usuarioRol === 'APROBADOR' || usuarioRol === 'ADMIN' ? (
-        <DashboardNav usuarioNombre={usuarioNombre} usuarioRol={usuarioRol} />
-      ) : (
-        <header className="border-b bg-white shadow-sm">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex h-16 items-center justify-between">
-              <div className="flex items-center gap-4">
-                <h1 className="text-xl font-bold text-gray-900">TransportWeb</h1>
-                <span className="text-sm text-gray-500">/ Dashboard Usuario</span>
-              </div>
-              <div className="flex items-center gap-4">
-                <span className="text-sm text-gray-600">
-                  {usuarioNombre} <span className="text-gray-400">({usuarioRol})</span>
-                </span>
-                <a href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
-                  Cambiar usuario
-                </a>
-              </div>
+      <header className="border-b bg-white shadow-sm">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 items-center justify-between">
+            <div className="flex items-center gap-4">
+              <h1 className="text-xl font-bold text-gray-900">TransportWeb</h1>
+              <span className="text-sm text-gray-500">/ Dashboard Usuario</span>
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-gray-600">
+                {usuarioNombre} <span className="text-gray-400">({usuarioRol})</span>
+              </span>
+              <a href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
+                Cambiar usuario
+              </a>
             </div>
           </div>
-        </header>
-      )}
+        </div>
+      </header>
 
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">

@@ -20,10 +20,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'userId requerido (string)' }, { status: 400 });
     }
 
-    // Verificar que el usuario existe
+    // Verificar que el usuario existe (y conocer su rol para la redirección)
     const usuario = await prisma.usuario.findUnique({
       where: { id: userId },
-      select: { id: true },
+      select: { id: true, rol: true },
     });
 
     if (!usuario) {
@@ -39,7 +39,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, redirect: '/dashboard/usuario' });
+    // APROBADOR y ADMIN aterrizan en su dashboard de aprobación;
+    // NORMAL aterrizan en el dashboard de tickets propios.
+    const redirect =
+      usuario.rol === 'APROBADOR' || usuario.rol === 'ADMIN'
+        ? '/dashboard/aprobador'
+        : '/dashboard/usuario';
+
+    return NextResponse.json({ success: true, redirect });
   } catch (error) {
     console.error('Error en dev-login:', error);
     return NextResponse.json({ message: 'Error interno' }, { status: 500 });

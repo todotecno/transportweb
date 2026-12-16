@@ -30,15 +30,15 @@ export default function Home() {
                 <Link href="/dashboard/usuario" className="font-medium text-blue-600 underline">
                   /dashboard/usuario
                 </Link>{' '}
-                — requerir transporte y ver el historial de tickets (usuario, aprobador o admin)
+                — requerir transporte y ver el historial de tickets (usuario)
               </li>
               <li>
                 <Link
                   href="/dashboard/aprobador"
                   className="font-medium text-blue-600 underline"
                 >{' '}
-                  /dashboard/aprobador — aprobar o denegar tickets pendientes (aprobador o
-                  admin)
+                  /dashboard/aprobador — aprobar o denegar tickets pendientes, y gestionar tus
+                  propios tickets (aprobador o admin)
                 </Link>
               </li>
             </ul>

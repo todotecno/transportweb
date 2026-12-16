@@ -10,6 +10,9 @@ import { prisma } from '@/lib/prisma';
  * - Sin sesión: /dashboard/* → redirige a /dev-login; /api/* → 401.
  * - /dashboard/aprobador: un usuario NORMAL queda redirigido a su propio
  *   dashboard (solo APROBADOR y ADMIN entran).
+ * - /dashboard/usuario: APROBADOR y ADMIN quedan redirigidos a su dashboard
+ *   de aprobación (ahora el único dashboard que necesitan; su función de
+ *   tickets propios vive en la pestaña "Mi transporte").
  *
  * Si la BD no está disponible, el proxy no bloquea nada (NextResponse.next()):
  * cada página gestiona su degradación (redirección a /dev-login?error=db).
@@ -38,19 +41,27 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL('/dev-login', request.url));
   }
 
-  // 2) Barrera de rol: el dashboard de aprobación es solo APROBADOR/ADMIN
-  if (pathname.startsWith('/dashboard/aprobador')) {
+  // 2) Barreras de rol sobre los dashboards (una sola consulta de BD)
+  if (pathname.startsWith('/dashboard/aprobador') || pathname.startsWith('/dashboard/usuario')) {
+    let usuario: { rol: string } | null = null;
     try {
-      const usuario = await prisma.usuario.findUnique({
+      usuario = await prisma.usuario.findUnique({
         where: { id: userId },
         select: { rol: true },
       });
-      if (usuario && usuario.rol === 'NORMAL') {
-        return NextResponse.redirect(new URL('/dashboard/usuario', request.url));
-      }
-      // usuario null (DB caído o usuario borrado): deja que la página decida
     } catch {
       // DB no disponible: sin bloqueo, la página redirige a /dev-login?error=db
+      return NextResponse.next();
+    }
+    // usuario null (DB caído o usuario borrado): deja que la página decida
+
+    // El dashboard de aprobación es solo APROBADOR/ADMIN
+    if (usuario?.rol === 'NORMAL' && pathname.startsWith('/dashboard/aprobador')) {
+      return NextResponse.redirect(new URL('/dashboard/usuario', request.url));
+    }
+    // APROBADOR/ADMIN aterrizan en el dashboard de aprobación
+    if (usuario && usuario.rol !== 'NORMAL' && pathname.startsWith('/dashboard/usuario')) {
+      return NextResponse.redirect(new URL('/dashboard/aprobador', request.url));
     }
   }
 
