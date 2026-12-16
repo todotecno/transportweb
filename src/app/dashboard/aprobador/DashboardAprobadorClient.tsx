@@ -2,7 +2,7 @@
 
 import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import dynamic from 'next/dynamic';
-import DashboardNav from '@/components/DashboardNav';
+import Link from 'next/link';
 import AddressAutocomplete from '../usuario/AddressAutocomplete';
 import DateTimeInput from '../usuario/DateTimeInput';
 
@@ -168,7 +168,19 @@ export default function DashboardAprobadorClient({
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <DashboardNav usuarioNombre={usuarioNombre} usuarioRol={usuarioRol} />
+      <header className="mb-6">
+        <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2 shadow-sm">
+          <span className="text-base font-semibold text-gray-900">Panel de Aprobación</span>
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-gray-600">
+              {usuarioNombre} <span className="text-gray-400">({usuarioRol})</span>
+            </span>
+            <Link href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
+              Cambiar usuario
+            </Link>
+          </div>
+        </div>
+      </header>
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         {exito && <div className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">{exito}</div>}
         <div className="mb-6 border-b border-gray-200">

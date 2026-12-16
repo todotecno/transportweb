@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 
 interface DashboardNavProps {
   usuarioNombre: string;
@@ -9,36 +8,26 @@ interface DashboardNavProps {
 }
 
 /**
- * Navbar compartida para los dashboards de aprobador y admin.
- * Permite elegir entre:
- *  - Creación / gestión de tickets propios ("Mis tickets")
- *  - Aprobación de tickets de otros ("Aprobación")
+ * Navbar del dashboard de tickets propios ("Mis tickets").
+ * El dashboard de aprobación (/dashboard/aprobador) ya no usa esta
+ * navbar: tiene sus propias pestañas (Revisión | Mi transporte) y un
+ * encabezado con la información del usuario.
  */
 export default function DashboardNav({ usuarioNombre, usuarioRol }: DashboardNavProps) {
-  const pathname = usePathname();
-
-  const enAprobacion = pathname?.startsWith('/dashboard/aprobador') ?? false;
-
   return (
     <div className="mb-6">
       <nav className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2 shadow-sm">
         {/* Enlaces de navegación */}
         <div className="flex items-center gap-1">
-          {!enAprobacion && (
-            <Link
-              href="/dashboard/usuario"
-              className="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors bg-blue-50 text-blue-600 hover:bg-blue-100"
-            >
-              Mis tickets
-            </Link>
-          )}
+          <Link
+            href="/dashboard/usuario"
+            className="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors bg-blue-50 text-blue-600 hover:bg-blue-100"
+          >
+            Mis tickets
+          </Link>
           <Link
             href="/dashboard/aprobador"
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-              enAprobacion
-                ? 'bg-blue-50 text-blue-600'
-                : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
-            }`}
+            className="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors text-gray-500 hover:bg-gray-100 hover:text-gray-700"
           >
             Aprobación
           </Link>
