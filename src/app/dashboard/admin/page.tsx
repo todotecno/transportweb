@@ -1,18 +1,16 @@
 import { getSesionActual } from '@/lib/auth';
-import { getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario } from '@/lib/dashboard';
+import { getRangoMesActual, getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario } from '@/lib/dashboard';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardAprobadorClient from '../aprobador/DashboardAprobadorClient';
 
 /**
  * Resumen del mes actual: cantidad de tickets ACEPTADO con createdAt entre el
- * primer y el último día del mes (ambos inclusive).
+ * primer y el último día del mes (ambos inclusive). El rango es compartido con
+ * la exportación a Excel (getRangoMesActual) para que ambas midan el mismo período.
  */
 async function getResumenMes() {
-  const ahora = new Date();
-  const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1, 0, 0, 0, 0);
-  // Día 0 del mes siguiente = último día del mes actual; se cubre hasta 23:59:59.999
-  const finMes = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0, 23, 59, 59, 999);
+  const { inicioMes, finMes, etiquetaMes } = getRangoMesActual();
 
   const totalAceptadosMes = await prisma.ticket.count({
     where: {
@@ -21,7 +19,6 @@ async function getResumenMes() {
     },
   });
 
-  const etiquetaMes = ahora.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
   return { totalAceptadosMes, etiquetaMes };
 }
 

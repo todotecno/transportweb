@@ -70,6 +70,19 @@ export async function getTransportistas() {
   });
 }
 
+/**
+ * Rango del mes actual: primer día 00:00:00.000 a último día 23:59:59.999.
+ * Lo usa el resumen mensual del dashboard admin para contar tickets ACEPTADO.
+ */
+export function getRangoMesActual() {
+  const ahora = new Date();
+  const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1, 0, 0, 0, 0);
+  // Día 0 del mes siguiente = último día del mes actual; se cubre hasta 23:59:59.999
+  const finMes = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0, 23, 59, 59, 999);
+  const etiquetaMes = ahora.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+  return { inicioMes, finMes, etiquetaMes };
+}
+
 /** Tickets creados por el usuario actual (para la pestaña "Mi transporte") */
 export async function getTicketsUsuario(creadorId: string) {
   return prisma.ticket.findMany({

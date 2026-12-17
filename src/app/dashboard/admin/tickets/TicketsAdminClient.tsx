@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -51,24 +51,19 @@ interface TicketsAdminClientProps {
   filtros: FiltrosTickets;
 }
 
-/**
- * Distancia como columna calculada a futuro (p. ej. `distanciaKm` en el
- * modelo Ticket). Mientras el campo no exista en el schema, se muestra un
- * placeholder; si aparece, esta misma función la mostraría sin cambios.
- */
-function distanciaDe(ticket: TicketLista): string | null {
-  const d = (ticket as TicketLista & { distanciaKm?: number | null }).distanciaKm;
-  return d != null ? `${d.toFixed(1)} km` : null;
-}
-
-function construirUrl(filtros: FiltrosTickets, page?: number) {
+/** Query string de los filtros activos (misma forma que la URL de la página) */
+function construirQuery(filtros: FiltrosTickets, page?: number): string {
   const q = new URLSearchParams();
   if (filtros.estado) q.set('estado', filtros.estado);
   if (filtros.usuario) q.set('usuario', filtros.usuario);
   if (filtros.desde) q.set('desde', filtros.desde);
   if (filtros.hasta) q.set('hasta', filtros.hasta);
   if (page !== undefined && page > 1) q.set('page', String(page));
-  const qs = q.toString();
+  return q.toString();
+}
+
+function construirUrl(filtros: FiltrosTickets, page?: number) {
+  const qs = construirQuery(filtros, page);
   return qs ? `/dashboard/admin/tickets?${qs}` : '/dashboard/admin/tickets';
 }
 
@@ -86,6 +81,51 @@ export default function TicketsAdminClient({
   // página de servidor pasa una `key` distinta (ver AdminTicketsPage) y este
   // componente se remonta, reiniciando el formulario con los filtros activos.
   const [form, setForm] = useState<FiltrosTickets>(filtros);
+  const [exportandoExcel, setExportandoExcel] = useState(false);
+  const [exitoExport, setExitoExport] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (exitoExport) {
+      const t = setTimeout(() => setExitoExport(null), 5000);
+      return () => clearTimeout(t);
+    }
+  }, [exitoExport]);
+
+  // Descarga el .xlsx con TODOS los tickets: los filtros de la página no se
+  // aplican (ni tampoco la paginación); el total exportado lo avisa el
+  // servidor vía X-Export-Total.
+  const exportarExcel = async () => {
+    setExportandoExcel(true);
+    setExitoExport(null);
+    try {
+      const res = await fetch('/api/tickets/export', { credentials: 'include' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        if (res.status === 401 || res.status === 503) {
+          alert('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
+          return;
+        }
+        throw new Error(data?.message || `No se pudo exportar el Excel (HTTP ${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      const disposition = res.headers.get('Content-Disposition') ?? '';
+      const coincidencia = disposition.match(/filename="?([^";]+)"?/);
+      enlace.download = coincidencia?.[1] ?? 'tickets.xlsx';
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      URL.revokeObjectURL(url);
+      const totalExportados = res.headers.get('X-Export-Total');
+      setExitoExport(`Excel descargado: todos los tickets${totalExportados ? ` (${totalExportados})` : ''}.`);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Error al exportar el Excel');
+    } finally {
+      setExportandoExcel(false);
+    }
+  };
 
   const hayFiltros = filtros.estado || filtros.usuario || filtros.desde || filtros.hasta;
   const inicio = total === 0 ? 0 : (paginaActual - 1) * pageSize + 1;
@@ -93,12 +133,7 @@ export default function TicketsAdminClient({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const q = new URLSearchParams();
-    if (form.estado) q.set('estado', form.estado);
-    if (form.usuario) q.set('usuario', form.usuario);
-    if (form.desde) q.set('desde', form.desde);
-    if (form.hasta) q.set('hasta', form.hasta);
-    const qs = q.toString();
+    const qs = construirQuery(form);
     router.push(qs ? `/dashboard/admin/tickets?${qs}` : '/dashboard/admin/tickets');
   };
 
@@ -212,6 +247,23 @@ export default function TicketsAdminClient({
           </div>
         </form>
 
+        {/* Exportar todos los tickets */}
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>{exitoExport && <p className="text-sm text-green-700">{exitoExport}</p>}</div>
+          <button
+            type="button"
+            onClick={exportarExcel}
+            disabled={exportandoExcel}
+            title="Descarga todos los tickets en formato .xlsx (ignora los filtros activos)"
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+            </svg>
+            {exportandoExcel ? 'Exportando...' : 'Exportar en Excel'}
+          </button>
+        </div>
+
         {/* Tabla paginada */}
         <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
           {tickets.length === 0 ? (
@@ -236,12 +288,10 @@ export default function TicketsAdminClient({
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Empresa</th>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Aprobador</th>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Estado</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Distancia</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 bg-white">
                   {tickets.map((t) => {
-                    const distancia = distanciaDe(t);
                     return (
                       <tr key={t.id} className="hover:bg-gray-50">
                         <td className="whitespace-nowrap px-6 py-4 text-sm">
@@ -265,15 +315,6 @@ export default function TicketsAdminClient({
                           </span>
                           {t.estado === 'DENEGADO' && t.motivoRechazo && (
                             <p className="mt-1 max-w-xs text-xs text-red-600">Motivo: {t.motivoRechazo}</p>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-6 py-4 text-sm">
-                          {distancia ? (
-                            <span className="text-gray-900">{distancia}</span>
-                          ) : (
-                            <span className="text-gray-400" title="Distancia calculada (columna prevista a futuro)">
-                              —
-                            </span>
                           )}
                         </td>
                       </tr>

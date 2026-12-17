@@ -1,101 +1,11 @@
 import { getSesionActual } from '@/lib/auth';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
-import type { Prisma } from '@prisma/client';
+import { SELECT_LISTADO, TicketListaRow, validarFiltros, whereDe } from '@/lib/ticketsFiltros';
 import { redirect } from 'next/navigation';
 import TicketsAdminClient from './TicketsAdminClient';
 
 /** Filas por página de la lista de tickets del admin */
 const PAGE_SIZE = 10;
-
-const ESTADOS_VALIDOS = ['PENDIENTE', 'ACEPTADO', 'DENEGADO'] as const;
-type EstadoValido = (typeof ESTADOS_VALIDOS)[number];
-
-/**
- * Select de la lista "Ver todos los tickets": los campos que muestra la
- * tabla. `distancia` es una columna calculada prevista a futuro (p. ej.
- * distanciaKm sobre el modelo Ticket); mientras no exista, la tabla la
- * muestra como placeholder.
- */
-const SELECT_LISTADO = {
-  id: true,
-  numero: true,
-  origen: true,
-  origenLat: true,
-  origenLng: true,
-  destino: true,
-  destinoLat: true,
-  destinoLng: true,
-  fechaHora: true,
-  estado: true,
-  motivoRechazo: true,
-  createdAt: true,
-  creador: { select: { nombre: true, email: true } },
-  transportista: { select: { nombre: true } },
-  aprobador: { select: { nombre: true } },
-} as const;
-
-type TicketListaRow = Prisma.TicketGetPayload<{ select: typeof SELECT_LISTADO }>;
-
-const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
-
-function parsearParametro(sp: Record<string, string | string[] | undefined>, key: string): string | undefined {
-  const v = sp[key];
-  return typeof v === 'string' && v.trim() !== '' ? v : undefined;
-}
-
-interface FiltrosValidados {
-  estado: EstadoValido | undefined;
-  usuarioId: string | undefined;
-  /** Rango de fechas YYYY-MM-DD (se aplica sobre `fechaHora`) */
-  desde: string | undefined;
-  hasta: string | undefined;
-  pagina: number;
-}
-
-/**
- * Valida los searchParams contra los filtros soportados. Los valores
- * desconocidos/inválidos se descartan en lugar de romper la consulta.
- * El rango de fecha se aplica sobre `fechaHora` (la fecha del ticket).
- */
-function validarFiltros(sp: Record<string, string | string[] | undefined>): FiltrosValidados {
-  const estadoRaw = parsearParametro(sp, 'estado');
-  const estado = ESTADOS_VALIDOS.includes(estadoRaw as EstadoValido)
-    ? (estadoRaw as EstadoValido)
-    : undefined;
-
-  const usuarioId = parsearParametro(sp, 'usuario');
-
-  // Las fechas se conservan como string YYYY-MM-DD validado: al ser la fuente
-  // de verdad de la URL, los inputs del formulario las reusan sin pérdida.
-  const desde = parsearParametro(sp, 'desde');
-  const hasta = parsearParametro(sp, 'hasta');
-
-  const pageRaw = parsearParametro(sp, 'page');
-  const paginaNumerica = pageRaw ? parseInt(pageRaw, 10) : 1;
-  const pagina = Number.isInteger(paginaNumerica) && paginaNumerica >= 1 ? paginaNumerica : 1;
-
-  return {
-    estado,
-    usuarioId,
-    desde: desde && RE_FECHA.test(desde) ? desde : undefined,
-    hasta: hasta && RE_FECHA.test(hasta) ? hasta : undefined,
-    pagina,
-  };
-}
-
-/** Construye el where de Prisma a partir de los filtros validados */
-function whereDe(filtros: FiltrosValidados): Prisma.TicketWhereInput {
-  const where: Prisma.TicketWhereInput = {};
-  if (filtros.estado) where.estado = filtros.estado;
-  if (filtros.usuarioId) where.creador = { id: filtros.usuarioId };
-  if (filtros.desde || filtros.hasta) {
-    where.fechaHora = {};
-    // Hora local: el rango cubre de medianoche hasta fin de día
-    if (filtros.desde) where.fechaHora.gte = new Date(`${filtros.desde}T00:00:00`);
-    if (filtros.hasta) where.fechaHora.lte = new Date(`${filtros.hasta}T23:59:59.999`);
-  }
-  return where;
-}
 
 async function getUsuariosParaFiltro() {
   return prisma.usuario.findMany({
