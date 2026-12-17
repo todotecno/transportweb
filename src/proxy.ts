@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { esDesarrollo, getUserIdSesionDev } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { dashboardPorRol, type RolDashboard } from '@/lib/rutas';
 
 /**
  * Proxy (renombre de middleware en esta versión de Next): protección de
@@ -73,7 +74,7 @@ export async function proxy(request: NextRequest) {
     ) {
       return NextResponse.redirect(
         new URL(
-          usuario?.rol === 'ADMINISTRACION' ? '/dashboard/management' : '/dashboard/usuario',
+          dashboardPorRol(usuario?.rol as RolDashboard),
           request.url,
         ),
       );
@@ -82,11 +83,7 @@ export async function proxy(request: NextRequest) {
     if (pathname.startsWith('/dashboard/admin') && usuario?.rol !== 'ADMIN') {
       return NextResponse.redirect(
         new URL(
-          usuario?.rol === 'APROBADOR'
-            ? '/dashboard/aprobador'
-            : usuario?.rol === 'ADMINISTRACION'
-            ? '/dashboard/management'
-            : '/dashboard/usuario',
+          dashboardPorRol(usuario?.rol as RolDashboard),
           request.url,
         ),
       );
@@ -95,26 +92,16 @@ export async function proxy(request: NextRequest) {
     if (pathname.startsWith('/dashboard/management') && usuario?.rol !== 'ADMINISTRACION') {
       return NextResponse.redirect(
         new URL(
-          usuario?.rol === 'ADMIN'
-            ? '/dashboard/admin'
-            : usuario?.rol === 'APROBADOR'
-            ? '/dashboard/aprobador'
-            : '/dashboard/usuario',
+          dashboardPorRol(usuario?.rol as RolDashboard),
           request.url,
         ),
       );
     }
-    // APROBADOR/ADMIN/ADMINISTRACION aterrizan en su dashboard principal:
-    // APROBADOR en el de aprobación, ADMIN en el de administración,
-    // ADMINISTRACION en el de management
+    // APROBADOR/ADMIN/ADMINISTRACION aterrizan en su dashboard principal
     if (usuario && usuario.rol !== 'NORMAL' && pathname.startsWith('/dashboard/usuario')) {
       return NextResponse.redirect(
         new URL(
-          usuario.rol === 'ADMIN'
-            ? '/dashboard/admin'
-            : usuario.rol === 'ADMINISTRACION'
-            ? '/dashboard/management'
-            : '/dashboard/aprobador',
+          dashboardPorRol(usuario.rol as RolDashboard),
           request.url,
         ),
       );

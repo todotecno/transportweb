@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { crearSesionDev, esDesarrollo } from '@/lib/auth';
+import { dashboardPorRol } from '@/lib/rutas';
 
 export async function POST(request: NextRequest) {
   if (!esDesarrollo()) {
@@ -39,18 +40,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ADMIN aterriza en su panel de administración (resumen mensual +
-    // listado completo de tickets); APROBADOR en el dashboard de aprobación;
-    // ADMINISTRACION en el dashboard de management; NORMAL en el dashboard de
-    // tickets propios.
-    const redirect =
-      usuario.rol === 'ADMIN'
-        ? '/dashboard/admin'
-        : usuario.rol === 'APROBADOR'
-        ? '/dashboard/aprobador'
-        : usuario.rol === 'ADMINISTRACION'
-        ? '/dashboard/management'
-        : '/dashboard/usuario';
+    // Cada rol va a su dashboard correspondiente (ver src/lib/rutas.ts)
+    const redirect = dashboardPorRol(usuario.rol);
 
     return NextResponse.json({ success: true, redirect });
   } catch (error) {

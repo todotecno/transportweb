@@ -117,7 +117,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       data: {
         estado: body.estado,
         motivoRechazo,
-        // Quien resuelve el ticket queda registrado como aprobador
+        // Quien resuelve el ticket queda registrado como aprobador (campo aprobadorId = "resuelto por").
+        // El aprobador asignado originalmente se pierde; para mantenerlo se necesitaría un campo extra.
         aprobadorId: sesion.id,
       },
     });
@@ -129,8 +130,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       );
     }
 
-    // Datos de la relación ya leídos arriba (no cambian con la actualización)
-    const actualizado = { ...ticket, estado: body.estado, motivoRechazo, aprobadorId: sesion.id };
+    // Re-leer el ticket actualizado para obtener updatedAt fresco y relaciones completas
+    const ticketActualizado = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+      include: {
+        creador: { select: { id: true, nombre: true, email: true } },
+        transportista: { select: { nombre: true, mail: true } }, // mail para el mail de notificación
+        aprobador: { select: { nombre: true, email: true } },
+      },
+    });
+
+    if (!ticketActualizado) {
+      // No debería ocurrir (el updateMany confirmó la existencia), pero por seguridad
+      return NextResponse.json({ message: 'Ticket no encontrado tras actualización' }, { status: 404 });
+    }
 
     // Disparar envío de la notificación. El mail es un efecto secundario:
     // si falla (o no hay SMTP configurado), no invalida la resolución del
@@ -138,15 +151,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     let mailOk = true;
     try {
       const datos: Omit<TicketMailData, 'estado'> = {
-        id: actualizado.id,
-        numero: actualizado.numero,
-        origen: actualizado.origen,
-        destino: actualizado.destino,
-        fechaHora: actualizado.fechaHora,
-        motivo: actualizado.motivo,
-        observaciones: actualizado.observaciones,
-        empresa: { nombre: actualizado.transportista.nombre, mail: actualizado.transportista.mail },
-        usuario: { nombre: actualizado.creador.nombre, email: actualizado.creador.email },
+        id: ticketActualizado.id,
+        numero: ticketActualizado.numero,
+        origen: ticketActualizado.origen,
+        destino: ticketActualizado.destino,
+        fechaHora: ticketActualizado.fechaHora,
+        motivo: ticketActualizado.motivo,
+        observaciones: ticketActualizado.observaciones,
+        empresa: { nombre: ticketActualizado.transportista.nombre, mail: ticketActualizado.transportista.mail },
+        usuario: { nombre: ticketActualizado.creador.nombre, email: ticketActualizado.creador.email },
         // El aprobador notificado es quien resolvió el ticket
         aprobador: { nombre: sesion.nombre, email: sesion.email },
       };
@@ -159,12 +172,37 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     } catch (mailError) {
       mailOk = false;
       console.error(
-        `[tickets] No se pudo enviar el mail de notificación del ticket #${actualizado.numero}:`,
+        `[tickets] No se pudo enviar el mail de notificación del ticket #${ticketActualizado.numero}:`,
         mailError
       );
     }
 
-    return NextResponse.json({ ...actualizado, mailOk });
+    // Respuesta recortada: solo lo que el cliente usa
+    const respuesta = {
+      id: ticketActualizado.id,
+      numero: ticketActualizado.numero,
+      origen: ticketActualizado.origen,
+      origenLat: ticketActualizado.origenLat,
+      origenLng: ticketActualizado.origenLng,
+      destino: ticketActualizado.destino,
+      destinoLat: ticketActualizado.destinoLat,
+      destinoLng: ticketActualizado.destinoLng,
+      fechaHora: ticketActualizado.fechaHora,
+      motivo: ticketActualizado.motivo,
+      observaciones: ticketActualizado.observaciones,
+      estado: ticketActualizado.estado,
+      motivoRechazo: ticketActualizado.motivoRechazo,
+      createdAt: ticketActualizado.createdAt,
+      updatedAt: ticketActualizado.updatedAt,
+      creador: { nombre: ticketActualizado.creador.nombre, email: ticketActualizado.creador.email },
+      transportista: { nombre: ticketActualizado.transportista.nombre },
+      aprobador: ticketActualizado.aprobador
+        ? { nombre: ticketActualizado.aprobador.nombre, email: ticketActualizado.aprobador.email }
+        : null,
+      mailOk,
+    };
+
+    return NextResponse.json(respuesta);
   } catch (error) {
     // DB no disponible: retornar 503 con info para que el cliente pueda redirigir
     if (esErrorDBNoDisponible(error)) {

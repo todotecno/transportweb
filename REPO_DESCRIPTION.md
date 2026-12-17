@@ -81,7 +81,7 @@ cp .env.example .env   # DATABASE_URL, etc.
 
 # 2. Base de datos
 npx prisma migrate dev  # Aplica migraciones con historial
-npm run db:seed         # Carga usuarios de prueba (idempotente)
+npm run db:seed         # Carga usuarios de prueba (borra datos previos)
 
 # 3. Dev server
 npm run dev            # http://localhost:3000
@@ -90,7 +90,7 @@ npm run dev            # http://localhost:3000
 # Ir a /dev-login → elegir rol → entrar al dashboard correspondiente
 ```
 
-> **Nota**: Usa `prisma migrate` (no `db push`) para mantener el historial de migraciones. El seed usa `upsert` y es seguro re-ejecutarlo.
+> **Nota**: Usa `prisma migrate` (no `db push`) para mantener el historial de migraciones. El seed usa `upsert` tras borrar los datos para ser idempotente.
 
 **Usuarios de prueba (seed):**
 - `user1@example.com` — NORMAL (grupo "Grupo de Prueba")

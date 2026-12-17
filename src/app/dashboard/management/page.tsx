@@ -3,6 +3,7 @@ import { getTransportistasAdmin, getRangoMesActual, getTicketsMesActual } from '
 import { esErrorDBNoDisponible } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardManagementClient from './DashboardManagementClient';
+import { dashboardPorRol } from '@/lib/rutas';
 
 export default async function DashboardManagementPage() {
   let sesion: Awaited<ReturnType<typeof getSesionActual>>;
@@ -22,13 +23,7 @@ export default async function DashboardManagementPage() {
 
   // El panel de management es exclusivo de ADMINISTRACION
   if (sesion.rol !== 'ADMINISTRACION') {
-    redirect(
-      sesion.rol === 'ADMIN'
-        ? '/dashboard/admin'
-        : sesion.rol === 'APROBADOR'
-        ? '/dashboard/aprobador'
-        : '/dashboard/usuario',
-    );
+    redirect(dashboardPorRol(sesion.rol));
   }
 
   let transportistasGestion: Awaited<ReturnType<typeof getTransportistasAdmin>> = [];

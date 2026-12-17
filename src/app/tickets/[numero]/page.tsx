@@ -2,6 +2,7 @@ import { getSesionActual } from '@/lib/auth';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
+import { dashboardPorRol } from '@/lib/rutas';
 
 type EstadoTicket = 'PENDIENTE' | 'ACEPTADO' | 'DENEGADO';
 
@@ -115,9 +116,8 @@ export default async function TicketDetallePage({
   }
 
   const estado = estadoConfig[ticket.estado];
-  // Botón de regreso: APROBADOR y ADMIN van al dashboard de aprobación
-  // (el admin incluye las funciones de aprobador), NORMAL al de usuario
-  const dashboardUrl = sesion.rol === 'NORMAL' ? '/dashboard/usuario' : '/dashboard/aprobador';
+  // Botón de regreso: cada rol va a su dashboard correspondiente
+  const dashboardUrl = dashboardPorRol(sesion.rol);
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
