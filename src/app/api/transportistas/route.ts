@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma, esErrorDBNoDisponible } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
 
@@ -60,8 +61,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Evitar dobles: el mismo mail de empresa ya cargado (mail no es único en
-    // el schema, por lo que se hace el chequeo a mano antes de crear)
+    // Evitar dobles: el mismo mail de empresa ya cargado. El chequeo a mano
+    // da un 409 rápido y amable; el índice único es la garantía real (ver
+    // prisma/migrations/20261216000000_unico-mail-transportista)
     const existente = await prisma.transportista.findFirst({
       where: { mail: body.mail.trim() },
       select: { id: true },
@@ -73,14 +75,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const transportista = await prisma.transportista.create({
-      data: {
-        nombre: body.nombre.trim(),
-        mail: body.mail.trim(),
-        contactoMail: body.contactoMail.trim(),
-        contactoTel: body.contactoTel.trim(),
-      },
-    });
+    let transportista;
+    try {
+      transportista = await prisma.transportista.create({
+        data: {
+          nombre: body.nombre.trim(),
+          mail: body.mail.trim(),
+          contactoMail: body.contactoMail.trim(),
+          contactoTel: body.contactoTel.trim(),
+        },
+      });
+    } catch (error) {
+      // P2002: violación del índice único de mail. Solo ocurre si dos
+      // peticiones simultáneas pasaron el chequeo de arriba (carrera)
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        return NextResponse.json(
+          { message: `Ya existe un transportista con el mail ${body.mail.trim()}` },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
 
     return NextResponse.json(transportista, { status: 201 });
   } catch (error) {

@@ -68,7 +68,7 @@ model GrupoAprobador {
 model Transportista {
   id           String   @id @default(cuid())
   nombre       String
-  mail         String
+  mail         String   @unique
   contactoMail String
   contactoTel  String
   tickets      Ticket[]

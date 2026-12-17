@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma, esErrorDBNoDisponible } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
 
@@ -82,25 +83,42 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     const data: Partial<PatchTransportistaBody> = {};
+    let mailNuevo: string | null = null;
     if (body.nombre !== undefined) data.nombre = body.nombre.trim();
     if (body.mail !== undefined) {
-      // El cambio de mail no debe colisionar con otro transportista
+      mailNuevo = body.mail.trim();
+      // El cambio de mail no debe colisionar con otro transportista. El
+      // chequeo a mano da un 409 rápido y amable; el índice único es la
+      // garantía real contra carreras (ver prisma/migrations/20261216000000)
       const otro = await prisma.transportista.findFirst({
-        where: { mail: body.mail.trim(), id: { not: id } },
+        where: { mail: mailNuevo, id: { not: id } },
         select: { id: true },
       });
       if (otro) {
         return NextResponse.json(
-          { message: `Otro transportista ya usa el mail ${body.mail.trim()}` },
+          { message: `Otro transportista ya usa el mail ${mailNuevo}` },
           { status: 409 }
         );
       }
-      data.mail = body.mail.trim();
+      data.mail = mailNuevo;
     }
     if (body.contactoMail !== undefined) data.contactoMail = body.contactoMail.trim();
     if (body.contactoTel !== undefined) data.contactoTel = body.contactoTel.trim();
 
-    const actualizado = await prisma.transportista.update({ where: { id }, data });
+    let actualizado;
+    try {
+      actualizado = await prisma.transportista.update({ where: { id }, data });
+    } catch (error) {
+      // P2002: violación del índice único de mail. Solo ocurre si dos
+      // peticiones simultáneas pasaron el chequeo de arriba (carrera)
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        return NextResponse.json(
+          { message: `Otro transportista ya usa el mail ${mailNuevo}` },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
 
     return NextResponse.json(actualizado);
   } catch (error) {
