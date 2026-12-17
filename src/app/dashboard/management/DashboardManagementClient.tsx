@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import TransportistasAdminClient, {
   TransportistaAdmin,
 } from '../admin/transportistas/TransportistasAdminClient';
@@ -44,12 +45,6 @@ const formatFecha = (fecha: string | Date) => {
 
 const formatoNumero = (numero: number) => numero.toString().padStart(6, '0');
 
-const formatFechaHoraExcel = (fecha: string | Date) => {
-  const d = new Date(fecha);
-  const pad2 = (n: number) => n.toString().padStart(2, '0');
-  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-};
-
 export default function DashboardManagementClient({
   initialTransportistas,
   initialTicketsMes,
@@ -57,17 +52,21 @@ export default function DashboardManagementClient({
   usuarioNombre,
   usuarioRol,
 }: DashboardManagementClientProps) {
-  const [transportistas, setTransportistas] = useState(initialTransportistas);
-  const [ticketsMes, setTicketsMes] = useState(initialTicketsMes);
+  const [transportistas] = useState(initialTransportistas);
+  const [ticketsMes] = useState(initialTicketsMes);
   const [exportando, setExportando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [avisoError, setAvisoError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (aviso) {
-      const t = setTimeout(() => setAviso(null), 5000);
+    if (aviso || avisoError) {
+      const t = setTimeout(() => {
+        setAviso(null);
+        setAvisoError(null);
+      }, 5000);
       return () => clearTimeout(t);
     }
-  }, [aviso]);
+  }, [aviso, avisoError]);
 
   const handleExportarExcel = async () => {
     setExportando(true);
@@ -81,7 +80,7 @@ export default function DashboardManagementClient({
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         if (res.status === 401 || res.status === 503) {
-          alert('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
+          setAvisoError('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
           setExportando(false);
           return;
         }
@@ -99,7 +98,7 @@ export default function DashboardManagementClient({
       document.body.removeChild(a);
       setAviso(`Exportados ${total} tickets del mes ${etiquetaMes}.`);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Error al exportar a Excel');
+      setAvisoError(error instanceof Error ? error.message : 'Error al exportar a Excel');
     } finally {
       setExportando(false);
     }
@@ -116,9 +115,9 @@ export default function DashboardManagementClient({
             <span className="text-sm text-gray-600">
               {usuarioNombre} <span className="text-gray-400">({usuarioRol})</span>
             </span>
-            <a href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
+            <Link href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
               Cambiar usuario
-            </a>
+            </Link>
           </div>
         </div>
       </header>
@@ -126,6 +125,11 @@ export default function DashboardManagementClient({
         {aviso && (
           <div className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
             {aviso}
+          </div>
+        )}
+        {avisoError && (
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            {avisoError}
           </div>
         )}
 

@@ -3,8 +3,8 @@
 Portal de gestión de requerimientos de transporte con cuatro roles: **usuario**, **aprobador**, **admin** y **administración**.
 
 > En desarrollo la autenticación es por el login de `/dev-login` (cookie de sesión firmada con
-> HMAC). El login real de producción (SSO vía NextAuth) está planificado: por eso `Usuario.password`
-> es opcional en el schema y los mails de ticket se envían por SMTP configurable.
+> HMAC). El login real de producción (SSO vía NextAuth) está planificado; el campo `password`
+> fue removido de `Usuario` (migración `quitar-password`) y los mails de ticket se envían por SMTP configurable.
 
 ## Stack
 
@@ -150,7 +150,9 @@ Panel exclusivo para el rol ADMINISTRACION con dos secciones:
    (`TransportistasAdminClient`) que el panel Admin, con alta y edición de transportistas
    (nombre, mail, contactoMail, contactoTel), validación de mail único.
 2. **Tickets del mes actual**: tabla con todos los tickets cuyo viaje (`fechaHora`) cae en el
-   mes actual (mismo criterio que el resumen mensual del Admin). Incluye botón **Exportar a Excel**
+   mes actual. **Nota:** el resumen mensual del Admin usa `createdAt` (fecha de creación del ticket),
+   mientras que esta vista y la exportación usan `fechaHora` (fecha del viaje); son métricas distintas
+   por diseño. Incluye botón **Exportar a Excel**
    que descarga un `.xlsx` con las columnas: N° Ticket, Usuario, Origen, Destino, Fecha/Hora,
    Empresa, Estado, Aprobador, Creado. El endpoint usado es `GET /api/tickets/export?mes=YYYY-MM`.
 
@@ -190,24 +192,18 @@ conexión y reintenta."
 
 `prisma/schema.prisma` define los siguientes modelos:
 
-- **Usuario** — `id`, `email` (unique), `nombre`, `password?` (opcional, hasheado con bcrypt), `rol` (`NORMAL` | `APROBADOR` | `ADMIN` | `ADMINISTRACION`), `grupoId?`, relaciones a tickets y grupos.
+- **Usuario** — `id`, `email` (unique), `nombre`, `rol` (`NORMAL` | `APROBADOR` | `ADMIN` | `ADMINISTRACION`), `grupoId?`, relaciones a tickets y grupos.
+  - *Nota: el campo `password` fue removido (migración `20261215000000_quitar-password`) porque el acceso final será SSO (NextAuth/Google/Microsoft). En desarrollo se usa `/dev-login` con cookie firmada.*
 - **Grupo** — Agrupa usuarios normales; se asigna a uno o más aprobadores.
 - **GrupoAprobador** — Relación N:M entre `Grupo` y `Usuario` (aprobador), con `delegadoId?` para delegación temporal.
 - **Transportista** — Empresa de transporte (`nombre`, `mail`, `contactoMail`, `contactoTel`).
 - **Ticket** — `id` autoincremental, creador, transportista, `origen`, `destino`, `fechaHora`, `motivo`, `observaciones?`, `estado` (`PENDIENTE` | `ACEPTADO` | `DENEGADO`), `motivoRechazo?`, `aprobadorId?`.
 
-### Autenticación: contraseña temporal + compatibilidad SSO
+### Autenticación: solo SSO + dev-login
 
-- El campo `password` es **opcional (`String?`)** para permitir futuro login por **SSO (Google/Microsoft/NextAuth)** — usuarios SSO no tendrán password.
-- Para desarrollo y pruebas, el seed (`npm run db:seed`) crea 6 usuarios con contraseña **hasheada con bcrypt (costo 10)**:
-  - `admin@example.com` — ADMIN
-  - `administracion@example.com` — ADMINISTRACION
-  - `aprobador@example.com` — APROBADOR
-  - `aprobador2@example.com` — APROBADOR (delegado)
-  - `user1@example.com`, `user2@example.com` — NORMAL (con grupo)
-  - `user3@example.com` — NORMAL (sin grupo)
-  - Todos con `password123` (hasheado).
-- En el login real (cuando se implemente) la validación será `bcrypt.compare(input, user.password)`.
+- No hay campo `password` en la BD: el acceso de producción será **SSO (NextAuth/Google/Microsoft)**.
+- En desarrollo, `/dev-login` lista los usuarios de la BD y crea una sesión firmada con HMAC (cookie `HttpOnly`, variable `DEV_SESSION_SECRET`).
+- El seed (`npm run db:seed`) crea usuarios **sin contraseña** (el login dev no la requiere).
 
 ### Funcionalidad implementada vs planificada
 

@@ -8,7 +8,7 @@ import { prisma } from '@/lib/prisma';
  * rol (defensa en profundidad); esto agrega la primera barrera:
  *
  * - Sin sesión: /dashboard/* → redirige a /dev-login; /api/* → 401.
- * - /dashboard/aprobador: un usuario NORMAL queda redirigido a su propio
+ * - /dashboard/aprobador: un usuario NORMAL o ADMINISTRACION queda redirigido a su
  *   dashboard (solo APROBADOR y ADMIN entran).
  * - /dashboard/usuario: APROBADOR, ADMIN y ADMINISTRACION quedan redirigidos a
  *   su dashboard principal (APROBADOR → /dashboard/aprobador,
@@ -67,8 +67,16 @@ export async function proxy(request: NextRequest) {
     // usuario null (DB caído o usuario borrado): deja que la página decida
 
     // El dashboard de aprobación es solo APROBADOR/ADMIN
-    if (usuario?.rol === 'NORMAL' && pathname.startsWith('/dashboard/aprobador')) {
-      return NextResponse.redirect(new URL('/dashboard/usuario', request.url));
+    if (
+      (usuario?.rol === 'NORMAL' || usuario?.rol === 'ADMINISTRACION') &&
+      pathname.startsWith('/dashboard/aprobador')
+    ) {
+      return NextResponse.redirect(
+        new URL(
+          usuario?.rol === 'ADMINISTRACION' ? '/dashboard/management' : '/dashboard/usuario',
+          request.url,
+        ),
+      );
     }
     // El dashboard de administración es solo ADMIN
     if (pathname.startsWith('/dashboard/admin') && usuario?.rol !== 'ADMIN') {

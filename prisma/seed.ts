@@ -36,9 +36,11 @@ async function main() {
     },
   });
 
-  // Create ADMINISTRACION
-  await prisma.usuario.create({
-    data: {
+  // Create ADMINISTRACION (upsert para permitir re-ejecución del seed)
+  await prisma.usuario.upsert({
+    where: { email: 'administracion@example.com' },
+    update: { nombre: 'Administración', rol: 'ADMINISTRACION' },
+    create: {
       email: 'administracion@example.com',
       nombre: 'Administración',
       rol: 'ADMINISTRACION',

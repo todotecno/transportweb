@@ -154,26 +154,35 @@ export async function DELETE(
 
     const { id } = await params;
 
-    const transportista = await prisma.transportista.findUnique({ where: { id } });
-    if (!transportista) {
-      return NextResponse.json({ message: 'Transportista no encontrado' }, { status: 404 });
-    }
+    // Usar transacción para evitar race condition: contar y borrar atómicamente
+    const resultado = await prisma.$transaction(async (tx) => {
+      const transportista = await tx.transportista.findUnique({ where: { id } });
+      if (!transportista) {
+        return { error: 'NOT_FOUND', message: 'Transportista no encontrado' };
+      }
 
-    // Verificar si hay tickets asociados a este transportista
-    const ticketsAsociados = await prisma.ticket.count({
-      where: { transportistaId: id },
+      // Verificar si hay tickets asociados a este transportista
+      const ticketsAsociados = await tx.ticket.count({
+        where: { transportistaId: id },
+      });
+
+      if (ticketsAsociados > 0) {
+        return {
+          error: 'HAS_TICKETS',
+          message: `No se puede eliminar: el transportista tiene ${ticketsAsociados} ticket(s) asociado(s). Elimine o reasigne esos tickets primero.`,
+        };
+      }
+
+      await tx.transportista.delete({ where: { id } });
+      return { success: true };
     });
 
-    if (ticketsAsociados > 0) {
-      return NextResponse.json(
-        {
-          message: `No se puede eliminar: el transportista tiene ${ticketsAsociados} ticket(s) asociado(s). Elimine o reasigne esos tickets primero.`,
-        },
-        { status: 409 }
-      );
+    if (resultado.error === 'NOT_FOUND') {
+      return NextResponse.json({ message: resultado.message }, { status: 404 });
     }
-
-    await prisma.transportista.delete({ where: { id } });
+    if (resultado.error === 'HAS_TICKETS') {
+      return NextResponse.json({ message: resultado.message }, { status: 409 });
+    }
 
     return NextResponse.json({ message: 'Transportista eliminado correctamente' });
   } catch (error) {

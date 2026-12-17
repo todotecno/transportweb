@@ -1,6 +1,6 @@
 import { getSesionActual } from '@/lib/auth';
 import { getTransportistasAdmin, getRangoMesActual, getTicketsMesActual } from '@/lib/dashboard';
-import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
+import { esErrorDBNoDisponible } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardManagementClient from './DashboardManagementClient';
 
