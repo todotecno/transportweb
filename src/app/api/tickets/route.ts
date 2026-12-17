@@ -17,6 +17,17 @@ interface CreateTicketBody {
   observaciones?: string;
 }
 
+interface Destinatario {
+  id: string;
+  nombre: string;
+  email: string;
+}
+
+interface Destinatarios {
+  aprobador: Destinatario | null;
+  delegado: Destinatario | null;
+}
+
 function validarTicket(body: unknown): body is CreateTicketBody {
   if (!body || typeof body !== 'object') return false;
   const b = body as Record<string, unknown>;
@@ -39,29 +50,34 @@ function validarTicket(body: unknown): body is CreateTicketBody {
   );
 }
 
-async function encontrarAprobador(grupoId: string | null): Promise<string | null> {
-  // 1) Ticket de grupo: el responsable es el aprobador titular.
-  //    El delegado hereda la visibilidad de los tickets del grupo completo
-  //    (ver dashboard/aprobador), pero no pasa a ser el responsable: se evita
-  //    así la inconsistencia de asignar el ticket a quien no lo gestiona.
+/**
+ * Titular y delegado del grupo del creador. Si no hay grupo (o el grupo no
+ * tiene aprobador), el ticket cae en la bandeja del primer ADMIN.
+ * Una sola consulta por caso: el delegado se trae junto con el titular.
+ */
+async function encontrarDestinatarios(grupoId: string | null): Promise<Destinatarios> {
   if (grupoId) {
-    const grupoAprobador = await prisma.grupoAprobador.findFirst({
+    const ga = await prisma.grupoAprobador.findFirst({
       where: { grupoId },
       orderBy: { createdAt: 'asc' },
-      select: { aprobadorId: true },
+      select: {
+        aprobador: { select: { id: true, nombre: true, email: true } },
+        delegado: { select: { id: true, nombre: true, email: true } },
+      },
     });
-    if (grupoAprobador) return grupoAprobador.aprobadorId;
+    if (ga) {
+      const delegado =
+        ga.delegado && ga.delegado.id !== ga.aprobador.id ? ga.delegado : null;
+      return { aprobador: ga.aprobador, delegado };
+    }
   }
 
-  // 2) Usuario sin grupo, o grupo sin aprobador: el ticket cae en la bandeja
-  //    de un ADMIN (los admins ven todos los tickets pendientes, incluidos
-  //    los de usuarios sin grupo), que puede resolverlo o reasignarlo.
   const admin = await prisma.usuario.findFirst({
     where: { rol: 'ADMIN' },
     orderBy: { createdAt: 'asc' },
-    select: { id: true },
+    select: { id: true, nombre: true, email: true },
   });
-  return admin?.id ?? null;
+  return { aprobador: admin ?? null, delegado: null };
 }
 
 export async function POST(request: NextRequest) {
@@ -100,10 +116,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Empresa de transporte no encontrada' }, { status: 404 });
     }
 
-    // Encontrar aprobador asignado al grupo del usuario (si tiene grupo)
-    const aprobadorId = await encontrarAprobador(sesion.grupoId);
+    // Titular y delegado (o admin si no hay grupo)
+    const destinatarios = await encontrarDestinatarios(sesion.grupoId);
 
-    // Crear el ticket
+    // Crear el ticket: el responsable queda como aprobadorId (titular o admin)
     const ticket = await prisma.ticket.create({
       data: {
         creadorId: sesion.id,
@@ -118,7 +134,7 @@ export async function POST(request: NextRequest) {
         motivo: body.motivo.trim(),
         observaciones: body.observaciones?.trim() || null,
         estado: 'PENDIENTE',
-        aprobadorId,
+        aprobadorId: destinatarios.aprobador?.id ?? null,
       },
       include: {
         transportista: { select: { nombre: true, mail: true } },
@@ -127,12 +143,12 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Disparar envío de mail al aprobador. El mail es un efecto secundario:
-    // si falla (o no hay SMTP configurado), no invalida la creación del
-    // ticket (ya quedó en BD) y se avisa a la UI vía mailOk.
+    // Mail: efecto secundario. No invalida la creación (ya quedó en BD).
+    // Titular y delegado se envían de forma independiente: si uno falla,
+    // el otro igual recibe su mail.
     let mailOk = true;
     try {
-      mailOk = await mailTicketCreado({
+      const datosMail = {
         id: ticket.id,
         numero: ticket.numero,
         estado: ticket.estado,
@@ -143,8 +159,26 @@ export async function POST(request: NextRequest) {
         observaciones: ticket.observaciones,
         empresa: { nombre: ticket.transportista.nombre, mail: ticket.transportista.mail },
         usuario: { nombre: ticket.creador.nombre, email: ticket.creador.email },
-        aprobador: ticket.aprobador,
+      };
+
+      const envios: Promise<boolean>[] = [];
+      if (destinatarios.aprobador) {
+        envios.push(mailTicketCreado({ ...datosMail, aprobador: destinatarios.aprobador }));
+      }
+      if (destinatarios.delegado) {
+        envios.push(mailTicketCreado({ ...datosMail, aprobador: destinatarios.delegado }));
+      }
+
+      const resultados = await Promise.allSettled(envios);
+      resultados.forEach((r) => {
+        if (r.status === 'rejected') {
+          console.error(
+            `[tickets] Falló un mail de creación del ticket #${ticket.numero}:`,
+            r.reason
+          );
+        }
       });
+      mailOk = resultados.every((r) => r.status === 'fulfilled' && r.value === true);
     } catch (mailError) {
       mailOk = false;
       console.error(
