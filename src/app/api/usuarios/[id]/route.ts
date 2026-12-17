@@ -5,6 +5,21 @@ import { getSesionActual } from '@/lib/auth';
 const ROLES_VALIDOS = ['NORMAL', 'APROBADOR', 'ADMIN'] as const;
 type RolValido = (typeof ROLES_VALIDOS)[number];
 
+/**
+ * Clave arbitraria y estable del lock advisory de Postgres que serializa las
+ * degradaciones de ADMIN (pg_advisory_xact_lock, se libera solo al
+ * commit/rollback). Basta con que todas pasen por el mismo lock: el conteo
+ * de admins que sigue es fiable aunque lleguen dos degradaciones a la vez.
+ */
+const LOCK_ULTIMO_ADMIN = 58213;
+
+/** Marcador interno: la degradación dejaría el sistema sin admins (→ 409). */
+class UltimoAdminError extends Error {
+  constructor() {
+    super('El usuario es el último admin del sistema');
+  }
+}
+
 interface PatchUsuarioBody {
   rol?: RolValido;
   /** Id de grupo, o null para desasignar el grupo */
@@ -70,25 +85,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ message: 'Usuario no encontrado' }, { status: 404 });
     }
 
-    // Dos salvaguardas al cambiar rol:
-    // 1) No se puede cambiar el rol del propio usuario: un admin no puede
-    //    auto-degradarse ni auto-quitarse de la administración.
+    // Salvaguarda de auto-administración: un admin no puede cambiar su
+    // propio rol ni auto-degradarse ni auto-promoverse. (El control del
+    // "último admin" corre más abajo, DENTRO de la transacción y con lock,
+    // para que sea fiable ante degradaciones concurrentes.)
     if (body.rol !== undefined && id === sesion.id) {
       return NextResponse.json({ message: 'No puedes cambiar tu propio rol' }, { status: 400 });
-    }
-    // 2) El sistema no puede quedarse sin ningún admin: si el usuario es el
-    //    último ADMIN, bajar su rol dejaría el sistema sin administración.
-    if (body.rol !== undefined && body.rol !== 'ADMIN' && usuario.rol === 'ADMIN') {
-      const admins = await prisma.usuario.count({ where: { rol: 'ADMIN' } });
-      if (admins === 1) {
-        return NextResponse.json(
-          {
-            message:
-              'No se puede dejar el sistema sin ningún admin: promociona a otro usuario a admin antes de bajar este rol',
-          },
-          { status: 409 }
-        );
-      }
     }
 
     const data: { rol?: RolValido; grupoId?: string | null } = {};
@@ -109,24 +111,71 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     // Un usuario sin facultad de aprobación (rol final NORMAL) no puede
     // conservar filas de aprobador en grupos: quedaría un "aprobador que no
-    // es aprobador" y el grupo, sin aprobador efectivo para resolver tickets
-    // (ver encontrarAprobador en /api/tickets). Se limpia en la misma
-    // transacción que el cambio:
-    //  - si es el aprobador TITULAR del grupo, la fila entera se borra: el
-    //    grupo queda sin aprobador y sus tickets caen en la bandeja de un
-    //    ADMIN (el delegado solo existe como refuerzo, no como titular).
+    // es aprobador" y el grupo quedaría sin aprobador efectivo para resolver
+    // tickets (ver encontrarAprobador en /api/tickets). Se limpia en la
+    // misma transacción que el cambio:
+    //  - si es el aprobador TITULAR y el grupo tiene un DELEGADO con
+    //    facultad de aprobación (APROBADOR o ADMIN), el delegado se promueve
+    //    a titular: el grupo conserva su aprobador efectivo y el delegado
+    //    sigue viendo/resolviendo los tickets del grupo.
+    //  - si es titular y no hay delegado válido, la fila se borra y los
+    //    tickets del grupo caen en la bandeja de un ADMIN.
     //  - si solo es DELEGADO, se quita la referencia y la fila conserva al
     //    titular, que sigue siendo aprobador válido.
+    // Adicionalmente, el control del "último ADMIN" corre aquí, DENTRO de
+    // la transacción, para que sea fiable ante degradaciones concurrentes.
     const rolFinal: RolValido = body.rol ?? usuario.rol;
 
     const actualizado = await prisma.$transaction(async (tx) => {
+      // Lock advisory de transacción: serializa las degradaciones de ADMIN
+      // (la clave es fija, por lo que todas las peticiones compiten por el
+      // mismo lock). La segunda degradación concorrente espera a que la
+      // primera commitee y recién entonces cuenta admins: así el sistema
+      // nunca queda con cero admins, aun bajo carrera.
+      if (body.rol !== undefined && body.rol !== 'ADMIN' && usuario.rol === 'ADMIN') {
+        // "IS NULL" para que la query devuelva un booleano y no la columna
+        // void de la función (que Prisma no sabe deserializar).
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(${LOCK_ULTIMO_ADMIN}) IS NULL`;
+        const admins = await tx.usuario.count({ where: { rol: 'ADMIN' } });
+        if (admins === 1) {
+          throw new UltimoAdminError();
+        }
+      }
+
       const usuarioActualizado = await tx.usuario.update({
         where: { id },
         data,
         select: { id: true, nombre: true, email: true, rol: true, grupoId: true },
       });
+
       if (rolFinal === 'NORMAL') {
-        await tx.grupoAprobador.deleteMany({ where: { aprobadorId: id } });
+        // Filas donde el usuario es TITULAR: promover al delegado si es
+        // aprobador válido (APROBADOR o ADMIN) o borrar la fila.
+        const filasTitular = await tx.grupoAprobador.findMany({
+          where: { aprobadorId: id },
+          select: { id: true, delegadoId: true },
+        });
+        for (const fila of filasTitular) {
+          const delegado = fila.delegadoId
+            ? await tx.usuario.findUnique({
+                where: { id: fila.delegadoId },
+                select: { rol: true },
+              })
+            : null;
+          if (delegado && delegado.rol !== 'NORMAL') {
+            // El delegado hereda la titularidad: el grupo sigue con un
+            // aprobador efectivo y la delegación queda sin sentido.
+            await tx.grupoAprobador.update({
+              where: { id: fila.id },
+              data: { aprobadorId: fila.delegadoId as string, delegadoId: null },
+            });
+          } else {
+            // Sin delegación válida: los tickets del grupo caen en la
+            // bandeja de un ADMIN.
+            await tx.grupoAprobador.delete({ where: { id: fila.id } });
+          }
+        }
+        // Filas donde solo es DELEGADO: la fila conserva al titular.
         await tx.grupoAprobador.updateMany({
           where: { delegadoId: id, aprobadorId: { not: id } },
           data: { delegadoId: null },
@@ -137,6 +186,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     return NextResponse.json(actualizado);
   } catch (error) {
+    // La degradación dejaría el sistema sin ningún admin: es un 409 de
+    // estado (no un fallo real), se responde sin tocar nada.
+    if (error instanceof UltimoAdminError) {
+      return NextResponse.json(
+        {
+          message:
+            'No se puede dejar el sistema sin ningún admin: promociona a otro usuario a admin antes de bajar este rol',
+        },
+        { status: 409 }
+      );
+    }
     // DB no disponible: retornar 503 con info para que el cliente pueda degradar
     if (esErrorDBNoDisponible(error)) {
       return NextResponse.json(
