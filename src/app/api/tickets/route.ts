@@ -26,6 +26,7 @@ interface Destinatario {
 interface Destinatarios {
   aprobador: Destinatario | null;
   delegado: Destinatario | null;
+  todosTitulares: Destinatario[];
 }
 
 function validarTicket(body: unknown): body is CreateTicketBody {
@@ -51,13 +52,14 @@ function validarTicket(body: unknown): body is CreateTicketBody {
 }
 
 /**
- * Titular y delegado del grupo del creador. Si no hay grupo (o el grupo no
- * tiene aprobador), el ticket cae en la bandeja del primer ADMIN.
- * Una sola consulta por caso: el delegado se trae junto con el titular.
+ * Titulares y delegado del grupo del creador. Si no hay grupo (o el grupo no
+ * tiene aprobadores), el ticket cae en la bandeja del primer ADMIN.
+ * Consulta todos los registros de GrupoAprobador para el grupo para notificar
+ * a todos los titulares asignados.
  */
 async function encontrarDestinatarios(grupoId: string | null): Promise<Destinatarios> {
   if (grupoId) {
-    const ga = await prisma.grupoAprobador.findFirst({
+    const gas = await prisma.grupoAprobador.findMany({
       where: { grupoId },
       orderBy: { createdAt: 'asc' },
       select: {
@@ -65,10 +67,34 @@ async function encontrarDestinatarios(grupoId: string | null): Promise<Destinata
         delegado: { select: { id: true, nombre: true, email: true } },
       },
     });
-    if (ga) {
-      const delegado =
-        ga.delegado && ga.delegado.id !== ga.aprobador.id ? ga.delegado : null;
-      return { aprobador: ga.aprobador, delegado };
+
+    if (gas.length > 0) {
+      // El primer aprobador es el titular principal (para asignar aprobadorId en BD)
+      const aprobadorPrincipal = gas[0].aprobador;
+
+      // Recolectar todos los titulares únicos
+      const mapTitulares = new Map<string, Destinatario>();
+      gas.forEach((g) => {
+        if (g.aprobador) {
+          mapTitulares.set(g.aprobador.id, g.aprobador);
+        }
+      });
+      const todosTitulares = Array.from(mapTitulares.values());
+
+      // Recolectar delegados únicos (excluyendo a los propios titulares)
+      const mapDelegados = new Map<string, Destinatario>();
+      gas.forEach((g) => {
+        if (g.delegado && !mapTitulares.has(g.delegado.id)) {
+          mapDelegados.set(g.delegado.id, g.delegado);
+        }
+      });
+      const delegadoUnico = mapDelegados.size > 0 ? Array.from(mapDelegados.values())[0] : null;
+
+      return {
+        aprobador: aprobadorPrincipal,
+        delegado: delegadoUnico,
+        todosTitulares,
+      };
     }
   }
 
@@ -77,7 +103,12 @@ async function encontrarDestinatarios(grupoId: string | null): Promise<Destinata
     orderBy: { createdAt: 'asc' },
     select: { id: true, nombre: true, email: true },
   });
-  return { aprobador: admin ?? null, delegado: null };
+  const adminDest = admin ?? null;
+  return {
+    aprobador: adminDest,
+    delegado: null,
+    todosTitulares: adminDest ? [adminDest] : [],
+  };
 }
 
 export async function POST(request: NextRequest) {
@@ -162,10 +193,15 @@ export async function POST(request: NextRequest) {
       };
 
       const envios: Promise<boolean>[] = [];
-      if (destinatarios.aprobador) {
-        envios.push(mailTicketCreado({ ...datosMail, aprobador: destinatarios.aprobador }));
-      }
-      if (destinatarios.delegado) {
+      // Notificar a todos los titulares del grupo (o admin si no hay grupo)
+      destinatarios.todosTitulares.forEach((titular) => {
+        envios.push(mailTicketCreado({ ...datosMail, aprobador: titular }));
+      });
+      // Notificar al delegado (si existe y no fue incluido ya como titular)
+      if (
+        destinatarios.delegado &&
+        !destinatarios.todosTitulares.some((t) => t.id === destinatarios.delegado?.id)
+      ) {
         envios.push(mailTicketCreado({ ...datosMail, aprobador: destinatarios.delegado }));
       }
 
