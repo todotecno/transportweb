@@ -1349,7 +1349,7 @@ export default function DashboardAprobadorClient({
                     </button>
                     <button
                       type="button"
-                      disabled={guardandoDelegacion || !delegadoSeleccionado}
+                      disabled={guardandoDelegacion}
                       onClick={guardarDelegacion}
                       className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                     >

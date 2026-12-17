@@ -24,12 +24,12 @@ enum EstadoTicket {
 }
 
 model Usuario {
-  id       String  @id @default(cuid())
-  email    String  @unique
-  nombre   String
-  rol      Rol
-  grupoId  String?
-  grupo    Grupo?  @relation("UsuarioGrupo", fields: [grupoId], references: [id])
+  id      String  @id @default(cuid())
+  email   String  @unique
+  nombre  String
+  rol     Rol
+  grupoId String?
+  grupo   Grupo?  @relation("UsuarioGrupo", fields: [grupoId], references: [id])
 
   ticketsCreados   Ticket[] @relation("TicketCreador")
   ticketsAprobados Ticket[] @relation("TicketAprobador")
@@ -56,7 +56,7 @@ model GrupoAprobador {
   grupoId     String
   grupo       Grupo    @relation(fields: [grupoId], references: [id])
   aprobadorId String
-  aprobador   Usuario  @relation("AprobadorGrupo", fields: [aprobadorId], references: [id], onDelete: SetNull)
+  aprobador   Usuario  @relation("AprobadorGrupo", fields: [aprobadorId], references: [id], onDelete: Cascade)
   delegadoId  String?
   delegado    Usuario? @relation("DelegadoGrupo", fields: [delegadoId], references: [id], onDelete: SetNull)
 

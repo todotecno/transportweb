@@ -146,7 +146,7 @@ export default function GruposAprobadoresClient({
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         if (res.status === 401 || res.status === 503) {
-          alert('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
+          setErrorModal('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
           setGuardando(false);
           return;
         }
@@ -181,13 +181,14 @@ export default function GruposAprobadoresClient({
       const data = await refresh.json();
       setAprobadoresDelGrupo(data.aprobadores || []);
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Error al eliminar');
+      setAviso(e instanceof Error ? e.message : 'Error al eliminar');
     }
   };
 
   // Filtrar usuarios disponibles para el selector (excluir los ya asignados como titulares en este grupo)
+  // En modo edición, incluir al titular actual para que se vea en el selector (aunque esté deshabilitado)
   const titularesIds = new Set(aprobadoresDelGrupo.map((a) => a.aprobador.id));
-  const usuariosDisponibles = usuariosConFacultad.filter((u) => !titularesIds.has(u.id));
+  const usuariosDisponibles = usuariosConFacultad.filter((u) => !titularesIds.has(u.id) || editandoId === null || aprobadoresDelGrupo.find(a => a.id === editandoId)?.aprobador.id === u.id);
 
   return (
     <div>
@@ -384,7 +385,7 @@ export default function GruposAprobadoresClient({
                     onChange={(e) => setDelegadoId(e.target.value)}
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="">Sin delegado</option>
+                    <option value="">— Quitar delegado —</option>
                     {usuariosConFacultad
                       .filter((u) => u.id !== aprobadorId)
                       .map((u) => (

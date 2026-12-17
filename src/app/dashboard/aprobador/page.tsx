@@ -1,5 +1,5 @@
 import { getSesionActual } from '@/lib/auth';
-import { getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario, getUsuariosConFacultadAprobacion, getUsuariosAdmin, getGrupos } from '@/lib/dashboard';
+import { getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario, getUsuariosConFacultadAprobacion, getUsuariosAdmin, getGrupos, getRangoMesActual } from '@/lib/dashboard';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardAprobadorClient, { GrupoConDelegado, UsuarioConFacultad } from './DashboardAprobadorClient';
@@ -55,10 +55,8 @@ export default async function DashboardAprobadorPage() {
 
   // Helper to compute monthly summary (extracted from admin page.tsx)
   async function getResumenMes() {
-    const now = new Date();
-    const inicioMes = new Date(now.getFullYear(), now.getMonth(), 1);
-    const finMes = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    const etiquetaMes = `${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()}`;
+    const { inicioMes, finMes } = getRangoMesActual();
+    const etiquetaMes = finMes.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
     
     const totalAceptadosMes = await prisma.ticket.count({
       where: {
@@ -153,7 +151,7 @@ export default async function DashboardAprobadorPage() {
       grupos={sesion.rol === 'ADMIN' ? grupos : undefined}
       initialTransportistasGestion={sesion.rol === 'ADMIN' ? [] : undefined}
       misGruposConDelegado={sesion.rol === 'APROBADOR' ? misGruposConDelegado : []}
-      usuariosConFacultad={sesion.rol === 'APROBADOR' ? usuariosConFacultad : []}
+      usuariosConFacultad={sesion.rol === 'ADMIN' ? usuariosConFacultad : undefined}
     />
   );
 }

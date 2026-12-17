@@ -1,5 +1,6 @@
 import { getSesionActual } from '@/lib/auth';
 import { getGrupos, getUsuariosConFacultadAprobacion } from '@/lib/dashboard';
+import { dashboardPorRol } from '@/lib/rutas';
 import { esErrorDBNoDisponible } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import GruposAprobadoresClient from './GruposAprobadoresClient';
@@ -22,7 +23,7 @@ export default async function GruposPage() {
 
   // Solo ADMIN puede gestionar aprobadores por grupo
   if (sesion.rol !== 'ADMIN') {
-    redirect(sesion.rol === 'APROBADOR' ? '/dashboard/aprobador' : '/dashboard/usuario');
+    redirect(dashboardPorRol(sesion.rol));
   }
 
   let grupos: Awaited<ReturnType<typeof getGrupos>> = [];
