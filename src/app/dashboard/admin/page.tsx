@@ -13,10 +13,9 @@ import { redirect } from 'next/navigation';
 import DashboardAprobadorClient from '../aprobador/DashboardAprobadorClient';
 
 /**
- * Resumen del mes actual: cantidad de tickets ACEPTADO con createdAt entre el
- * primer y el último día del mes (ambos inclusive). La fecha de creación es
- * el criterio del resumen (la fecha del viaje se ve en la columna "Fecha /
- * Hora" del listado y en la exportación mensual).
+ * Resumen del mes actual: cantidad de tickets ACEPTADO cuya fecha de viaje (fechaHora)
+ * se encuentra entre el primer y el último día del mes (ambos inclusive).
+ * Coincide con el criterio de la exportación mensual.
  */
 async function getResumenMes() {
   const { inicioMes, finMes, etiquetaMes } = getRangoMesActual();
@@ -24,7 +23,7 @@ async function getResumenMes() {
   const totalAceptadosMes = await prisma.ticket.count({
     where: {
       estado: 'ACEPTADO',
-      createdAt: { gte: inicioMes, lte: finMes },
+      fechaHora: { gte: inicioMes, lte: finMes },
     },
   });
 
@@ -103,10 +102,7 @@ export default async function DashboardAdminPage() {
       tituloPanel="Panel de Administración"
       totalAceptadosMes={resumenMes.totalAceptadosMes}
       etiquetaMes={resumenMes.etiquetaMes}
-      // El listado se abre con ACEPTADO pre-seleccionado para coincidir con el
-      // criterio del resumen del mes (la comparación exacta exige fijar también
-      // el mes; las dos columnas de fecha permiten ver la diferencia entre la
-      // fecha de creación y la del viaje).
+      // El listado se abre con ACEPTADO pre-seleccionado para el mes actual.
       verTodosTicketsUrl="/dashboard/admin/tickets?estado=ACEPTADO"
       initialUsuarios={usuarios}
       grupos={grupos}

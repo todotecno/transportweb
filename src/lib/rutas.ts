@@ -30,10 +30,11 @@ export function dashboardPorRol(rol: RolDashboard): string {
       return '/dashboard/admin';
     case 'ADMINISTRACION':
       return '/dashboard/management';
-    default:
+    default: {
       // Exhaustiveness check: if a new role is added to the enum but not here,
       // this throws at runtime instead of returning undefined.
       const _exhaustive: never = rol;
       throw new Error(`Rol no soportado: ${_exhaustive}`);
+    }
   }
 }

@@ -150,9 +150,7 @@ Panel exclusivo para el rol ADMINISTRACION con dos secciones:
    (`TransportistasAdminClient`) que el panel Admin, con alta y edición de transportistas
    (nombre, mail, contactoMail, contactoTel), validación de mail único.
 2. **Tickets del mes actual**: tabla con todos los tickets cuyo viaje (`fechaHora`) cae en el
-   mes actual. **Nota:** el resumen mensual del Admin usa `createdAt` (fecha de creación del ticket),
-   mientras que esta vista y la exportación usan `fechaHora` (fecha del viaje); son métricas distintas
-   por diseño. Incluye botón **Exportar a Excel**
+   mes actual (tanto el resumen mensual del Admin como el listado y la exportación usan `fechaHora`). Incluye botón **Exportar a Excel**
    que descarga un `.xlsx` con las columnas: N° Ticket, Usuario, Origen, Destino, Fecha/Hora,
    Empresa, Estado, Aprobador, Creado. El endpoint usado es `GET /api/tickets/export?mes=YYYY-MM`.
 
