@@ -133,3 +133,57 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ message: 'Error interno del servidor' }, { status: 500 });
   }
 }
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const sesion = await getSesionActual();
+    if (!sesion) {
+      return NextResponse.json({ message: 'No autenticado' }, { status: 401 });
+    }
+
+    // La eliminación de transportistas es exclusiva de ADMIN y ADMINISTRACION
+    if (sesion.rol !== 'ADMIN' && sesion.rol !== 'ADMINISTRACION') {
+      return NextResponse.json(
+        { message: 'Solo un admin o administración puede eliminar transportistas' },
+        { status: 403 }
+      );
+    }
+
+    const { id } = await params;
+
+    const transportista = await prisma.transportista.findUnique({ where: { id } });
+    if (!transportista) {
+      return NextResponse.json({ message: 'Transportista no encontrado' }, { status: 404 });
+    }
+
+    // Verificar si hay tickets asociados a este transportista
+    const ticketsAsociados = await prisma.ticket.count({
+      where: { transportistaId: id },
+    });
+
+    if (ticketsAsociados > 0) {
+      return NextResponse.json(
+        {
+          message: `No se puede eliminar: el transportista tiene ${ticketsAsociados} ticket(s) asociado(s). Elimine o reasigne esos tickets primero.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    await prisma.transportista.delete({ where: { id } });
+
+    return NextResponse.json({ message: 'Transportista eliminado correctamente' });
+  } catch (error) {
+    if (esErrorDBNoDisponible(error)) {
+      return NextResponse.json(
+        { message: 'Base de datos no disponible', error: 'db' },
+        { status: 503 }
+      );
+    }
+    console.error('Error al eliminar transportista:', error);
+    return NextResponse.json({ message: 'Error interno del servidor' }, { status: 500 });
+  }
+}

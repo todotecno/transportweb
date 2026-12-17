@@ -93,6 +93,11 @@ export default function TransportistasAdminClient({
   const [formEdit, setFormEdit] = useState<FormTransportista>(FORM_VACIO);
   const [guardandoEdit, setGuardandoEdit] = useState(false);
 
+  // Delete confirmation modal
+  const [eliminando, setEliminando] = useState<TransportistaAdmin | null>(null);
+  const [eliminandoError, setEliminandoError] = useState<string | null>(null);
+  const [eliminandoCargando, setEliminandoCargando] = useState(false);
+
   useEffect(() => {
     if (aviso) {
       const t = setTimeout(() => setAviso(null), 5000);
@@ -190,6 +195,22 @@ export default function TransportistasAdminClient({
     }
   };
 
+  const eliminarTransportista = async () => {
+    if (!eliminando) return;
+    setEliminandoCargando(true);
+    setEliminandoError(null);
+    try {
+      await eliminarTransportistaApi(eliminando.id);
+      setTransportistas((prev) => prev.filter((t) => t.id !== eliminando.id));
+      setAviso(`Transportista ${eliminando.nombre} eliminado.`);
+      setEliminando(null);
+    } catch (error) {
+      setEliminandoError(error instanceof Error ? error.message : 'Error al eliminar el transportista');
+    } finally {
+      setEliminandoCargando(false);
+    }
+  };
+
   return (
     <div>
       {aviso && (
@@ -271,13 +292,22 @@ export default function TransportistasAdminClient({
                       {t.contactoTel}
                     </td>
                     <td className="whitespace-nowrap px-6 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => abrirModal(t)}
-                        className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
-                      >
-                        Editar
-                      </button>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => abrirModal(t)}
+                          className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEliminando(t)}
+                          className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
+                        >
+                          Eliminar
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -362,6 +392,104 @@ export default function TransportistasAdminClient({
           </div>
         </div>
       )}
+
+      {/* Modal de confirmación de eliminación */}
+      {eliminando && (
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-eliminar-transportista"
+        >
+          <div className="flex min-h-full items-center justify-center p-4">
+            <div className="fixed inset-0 bg-black/50" onClick={() => setEliminando(null)} />
+            <div className="relative w-full max-w-md rounded-xl bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b p-4">
+                <h3 id="modal-eliminar-transportista" className="text-lg font-semibold text-gray-900">
+                  Eliminar transportista
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEliminando(null)}
+                  className="text-gray-400 hover:text-gray-500"
+                >
+                  <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M6 18L18 6M6 6l12 12"
+                    />
+                  </svg>
+                </button>
+              </div>
+              <div className="p-4 space-y-4">
+                <div className="flex items-center gap-3 rounded-lg bg-amber-50 border border-amber-200 p-4">
+                  <svg
+                    className="h-6 w-6 text-amber-500 flex-shrink-0"
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  <div>
+                    <p className="text-sm font-medium text-amber-800">
+                      ¿Estás seguro de que quieres eliminar este transportista?
+                    </p>
+                    <p className="mt-1 text-sm text-amber-700">
+                      <strong>{eliminando.nombre}</strong> ({eliminando.mail})
+                    </p>
+                    <p className="mt-2 text-sm text-amber-700">
+                      Esta acción no se puede deshacer. Se eliminarán todos los datos del transportista permanentemente.
+                    </p>
+                  </div>
+                </div>
+
+                {eliminandoError && (
+                  <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+                    {eliminandoError}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEliminando(null)}
+                    disabled={eliminandoCargando}
+                    className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={eliminarTransportista}
+                    disabled={eliminandoCargando}
+                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {eliminandoCargando ? 'Eliminando...' : 'Sí, eliminar'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+async function eliminarTransportistaApi(id: string) {
+  const res = await fetch(`/api/transportistas/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.message || `Error al eliminar (HTTP ${res.status})`);
+  }
+  return res.json();
 }

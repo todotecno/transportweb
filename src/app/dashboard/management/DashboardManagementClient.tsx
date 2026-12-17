@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import TransportistasAdminClient, {
   TransportistaAdmin,
 } from '../admin/transportistas/TransportistasAdminClient';
@@ -112,20 +111,14 @@ export default function DashboardManagementClient({
         <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2 shadow-sm">
           <div className="flex items-center gap-3">
             <span className="text-base font-semibold text-gray-900">Panel de Management</span>
-            <Link
-              href="/dashboard/admin"
-              className="rounded-lg bg-purple-100 px-3 py-1 text-xs font-medium text-purple-700 hover:bg-purple-200"
-            >
-              Panel de Administración
-            </Link>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-sm text-gray-600">
               {usuarioNombre} <span className="text-gray-400">({usuarioRol})</span>
             </span>
-            <Link href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
+            <a href="/dev-login" className="text-sm text-gray-500 hover:text-gray-700">
               Cambiar usuario
-            </Link>
+            </a>
           </div>
         </div>
       </header>
