@@ -104,19 +104,6 @@ transportweb/                    (raíz del repo)
 | Envío de mails automáticos | ✅ Implementado con Nodemailer (`src/lib/mail.ts`; variables SMTP en `.env`, se omiten y loguean si no hay SMTP configurado) |
 | Dashboard por rol + filtros | ✅ Implementado — `/dashboard/aprobador` (APROBADOR/ADMIN: revisión de pendientes + "Mi transporte"), `/dashboard/usuario` (NORMAL), y `/dashboard/admin` (ADMIN: resumen mensual + `/dashboard/admin/tickets` con filtros y paginación) |
 
-## Seguridad (Next.js 15)
-
-Se migró de Next 14 a **Next 15.5.29** porque la línea 14.x ya no recibe parches. Los 3 advisories
-_critical_ que afectaban al proyecto (RCE no autenticado en servidores alojados en **Windows**, y RCE
-no autenticado en la Image Optimization API para AVIF y SVG) quedan cubiertos: todos se arreglan en
-**15.5.24+**.
-
-Lo que sigue abierto es menor y **solo toca a las herramientas de desarrollo**, nunca al runtime ni a
-los datos: el plugin de ESLint de Next arrastra una cadena `file-entry-cache → flat-cache → rimraf →
-glob@8` (`glob` ≤ 14.0.5, severidad alta, requiere que un atacante controle argumentos del CLI de
-`glob`). No hay fix en ninguna `eslint-config-next@15`; desaparece cuando Next pase esa dependencia a
-`postcss-import`. En cualquier caso ESLint se corre localmente con `npm run lint`.
-
 ## Notas de PowerShell
 
 Si `npm`/`npx` fallan con _“la ejecución de scripts está deshabilitada”_:
