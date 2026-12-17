@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { esDesarrollo, getUserIdSesionDev } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { dashboardPorRol, type RolDashboard } from '@/lib/rutas';
+import { dashboardPorRol, esRolDashboard } from '@/lib/rutas';
 
 /**
  * Proxy (renombre de middleware en esta versión de Next): protección de
@@ -66,44 +66,36 @@ export async function proxy(request: NextRequest) {
       return NextResponse.next();
     }
     // usuario null (DB caído o usuario borrado): deja que la página decida
+    if (!usuario || !usuario.rol || !esRolDashboard(usuario.rol)) {
+      return NextResponse.next();
+    }
+    const rol = usuario.rol; // narrowed to RolDashboard
 
     // El dashboard de aprobación es solo APROBADOR/ADMIN
     if (
-      (usuario?.rol === 'NORMAL' || usuario?.rol === 'ADMINISTRACION') &&
+      (rol === 'NORMAL' || rol === 'ADMINISTRACION') &&
       pathname.startsWith('/dashboard/aprobador')
     ) {
       return NextResponse.redirect(
-        new URL(
-          dashboardPorRol(usuario?.rol as RolDashboard),
-          request.url,
-        ),
+        new URL(dashboardPorRol(rol), request.url),
       );
     }
     // El dashboard de administración es solo ADMIN
-    if (pathname.startsWith('/dashboard/admin') && usuario?.rol !== 'ADMIN') {
+    if (pathname.startsWith('/dashboard/admin') && rol !== 'ADMIN') {
       return NextResponse.redirect(
-        new URL(
-          dashboardPorRol(usuario?.rol as RolDashboard),
-          request.url,
-        ),
+        new URL(dashboardPorRol(rol), request.url),
       );
     }
     // El dashboard de management es solo ADMINISTRACION
-    if (pathname.startsWith('/dashboard/management') && usuario?.rol !== 'ADMINISTRACION') {
+    if (pathname.startsWith('/dashboard/management') && rol !== 'ADMINISTRACION') {
       return NextResponse.redirect(
-        new URL(
-          dashboardPorRol(usuario?.rol as RolDashboard),
-          request.url,
-        ),
+        new URL(dashboardPorRol(rol), request.url),
       );
     }
     // APROBADOR/ADMIN/ADMINISTRACION aterrizan en su dashboard principal
-    if (usuario && usuario.rol !== 'NORMAL' && pathname.startsWith('/dashboard/usuario')) {
+    if (rol !== 'NORMAL' && pathname.startsWith('/dashboard/usuario')) {
       return NextResponse.redirect(
-        new URL(
-          dashboardPorRol(usuario.rol as RolDashboard),
-          request.url,
-        ),
+        new URL(dashboardPorRol(rol), request.url),
       );
     }
   }

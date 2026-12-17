@@ -90,7 +90,7 @@ npm run dev            # http://localhost:3000
 # Ir a /dev-login → elegir rol → entrar al dashboard correspondiente
 ```
 
-> **Nota**: Usa `prisma migrate` (no `db push`) para mantener el historial de migraciones. El seed usa `upsert` tras borrar los datos para ser idempotente.
+> **Nota**: Usa `prisma migrate` (no `db push`) para mantener el historial de migraciones. El seed hace **reset y carga** (borra datos previos y recrea con `upsert`); `npm run db:seed` se ejecuta correctamente dos veces seguidas.
 
 **Usuarios de prueba (seed):**
 - `user1@example.com` — NORMAL (grupo "Grupo de Prueba")
