@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
 import { esErrorDBNoDisponible } from '@/lib/prisma';
 import { mailTicketAceptado, mailTicketRechazado, TicketMailData } from '@/lib/mail';
+import { encontrarDestinatarios, Destinatario } from '@/lib/destinatarios';
 
 interface PatchTicketBody {
   estado: 'ACEPTADO' | 'DENEGADO';
@@ -31,6 +32,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ message: 'No autenticado' }, { status: 401 });
     }
 
+    // Solo APROBADOR y ADMIN pueden resolver tickets (el dashboard admin
+    // incluye las funciones de aprobador). Chequeo de rol ANTES del findUnique:
+    // así un usuario NORMAL recibe 403 siempre, no 404/403 según exista el ticket.
+    if (sesion.rol !== 'APROBADOR' && sesion.rol !== 'ADMIN') {
+      return NextResponse.json(
+        { message: 'No tenés permiso para resolver tickets' },
+        { status: 403 }
+      );
+    }
+
     const { id } = await params;
     const ticketId = parseInt(id, 10);
     if (isNaN(ticketId)) {
@@ -50,27 +61,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ message: 'Ticket no encontrado' }, { status: 404 });
     }
 
-    // Solo APROBADOR y ADMIN pueden resolver tickets (el dashboard admin
-    // incluye las funciones de aprobador)
-    if (sesion.rol !== 'APROBADOR' && sesion.rol !== 'ADMIN') {
-      return NextResponse.json(
-        { message: 'No tenés permiso para resolver tickets' },
-        { status: 403 }
-      );
-    }
-
-    // Solo se pueden resolver tickets pendientes. Es 409 (conflicto de
-    // estado) y no 400 (input inválido): el ticket existe y la petición es
-    // válida, solo que el ticket ya no está en el estado desde el que se
-    // puede resolver. La actualización atómica de abajo (updateMany con
-    // estado='PENDIENTE') cubre la carrera entre dos aprobadores.
-    if (ticket.estado !== 'PENDIENTE') {
-      return NextResponse.json({ message: 'El ticket ya fue resuelto' }, { status: 409 });
-    }
-
     // El aprobador solo puede resolver tickets de usuarios cuyo grupo
     // lo tenga (a él o a su delegado) como aprobador.
     // ADMIN tiene acceso a todos los tickets.
+    // Este chequeo va ANTES del 409 "ya resuelto".
     if (sesion.rol !== 'ADMIN') {
       const grupoCreador = ticket.creador.grupoId;
       const acceso = grupoCreador
@@ -85,6 +79,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (!acceso) {
         return NextResponse.json({ message: 'No tenés acceso a este ticket' }, { status: 403 });
       }
+    }
+
+    // Solo se pueden resolver tickets pendientes. Es 409 (conflicto de
+    // estado) y no 400 (input inválido): el ticket existe y la petición es
+    // válida, solo que el ticket ya no está en el estado desde el que se
+    // puede resolver. La actualización atómica de abajo (updateMany con
+    // estado='PENDIENTE') cubre la carrera entre dos aprobadores.
+    if (ticket.estado !== 'PENDIENTE') {
+      return NextResponse.json({ message: 'El ticket ya fue resuelto' }, { status: 409 });
     }
 
     // Body: parseo tolerante (JSON inválido → 400, no 500)
@@ -135,7 +138,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const ticketActualizado = await prisma.ticket.findUnique({
       where: { id: ticketId },
       include: {
-        creador: { select: { id: true, nombre: true, email: true } },
+        creador: { select: { id: true, nombre: true, email: true, grupoId: true } },
         transportista: { select: { nombre: true, mail: true } }, // mail para el mail de notificación
         aprobador: { select: { nombre: true, email: true } },
       },
@@ -165,10 +168,21 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         aprobador: { nombre: sesion.nombre, email: sesion.email },
       };
 
+      // Buscar destinatarios adicionales: otros titulares y delegados del grupo
+      // (excluyendo al resolutor y al creador)
+      let interesados: Destinatario[] = [];
+      if (ticketActualizado.creador.grupoId) {
+        const destinatarios = await encontrarDestinatarios(ticketActualizado.creador.grupoId);
+        const todos = [...destinatarios.todosTitulares, ...destinatarios.todosDelegados];
+        interesados = todos.filter(
+          (d) => d.id !== sesion.id && d.id !== ticketActualizado.creador.id
+        );
+      }
+
       if (body.estado === 'ACEPTADO') {
-        mailOk = await mailTicketAceptado({ ...datos, estado: 'ACEPTADO' });
+        mailOk = await mailTicketAceptado({ ...datos, estado: 'ACEPTADO', interesados });
       } else {
-        mailOk = await mailTicketRechazado({ ...datos, estado: 'DENEGADO', motivoRechazo });
+        mailOk = await mailTicketRechazado({ ...datos, estado: 'DENEGADO', motivoRechazo, interesados });
       }
     } catch (mailError) {
       mailOk = false;

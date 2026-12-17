@@ -8,7 +8,9 @@ import {
   getTransportistasAdmin,
   getTicketsUsuario,
   getUsuariosAdmin,
+  getUsuariosConFacultadAprobacion,
 } from '@/lib/dashboard';
+import { getRangoMesActual as getRangoMesActualFromFechas } from '@/lib/fechas';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardAprobadorClient from '../aprobador/DashboardAprobadorClient';
@@ -19,7 +21,7 @@ import DashboardAprobadorClient from '../aprobador/DashboardAprobadorClient';
  * Coincide con el criterio de la exportación mensual.
  */
 async function getResumenMes() {
-  const { inicioMes, finMes, etiquetaMes } = getRangoMesActual();
+  const { inicioMes, finMes, etiquetaMes } = getRangoMesActualFromFechas();
 
   const totalAceptadosMes = await prisma.ticket.count({
     where: {
@@ -64,6 +66,7 @@ export default async function DashboardAdminPage() {
   let usuarios: Awaited<ReturnType<typeof getUsuariosAdmin>> = [];
   let grupos: Awaited<ReturnType<typeof getGrupos>> = [];
   let transportistasGestion: Awaited<ReturnType<typeof getTransportistasAdmin>> = [];
+  let usuariosConFacultadGrupos: Awaited<ReturnType<typeof getUsuariosConFacultadAprobacion>> = [];
 
   try {
     [
@@ -74,6 +77,7 @@ export default async function DashboardAdminPage() {
       usuarios,
       grupos,
       transportistasGestion,
+      usuariosConFacultadGrupos,
     ] = await Promise.all([
       getTicketsPendientesRevisar(sesion.id, 'ADMIN'),
       getTransportistas(),
@@ -82,6 +86,7 @@ export default async function DashboardAdminPage() {
       getUsuariosAdmin(),
       getGrupos(),
       getTransportistasAdmin(),
+      getUsuariosConFacultadAprobacion(),
     ]);
   } catch (error) {
     // DB no disponible: redirigir al login con aviso
@@ -108,6 +113,8 @@ export default async function DashboardAdminPage() {
       initialUsuarios={usuarios}
       grupos={grupos}
       initialTransportistasGestion={transportistasGestion}
+      usuariosConFacultadGrupos={usuariosConFacultadGrupos}
+      usuarioActualId={sesion.id}
     />
   );
 }

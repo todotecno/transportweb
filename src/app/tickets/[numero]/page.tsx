@@ -3,6 +3,7 @@ import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { dashboardPorRol } from '@/lib/rutas';
+import { APP_TIMEZONE } from '@/lib/fechas';
 
 type EstadoTicket = 'PENDIENTE' | 'ACEPTADO' | 'DENEGADO';
 
@@ -13,14 +14,18 @@ const estadoConfig: Record<EstadoTicket, { label: string; className: string }> =
   DENEGADO: { label: 'Denegado', className: 'bg-red-100 text-red-800' },
 };
 
+/** Format date in the application timezone */
 const formatFecha = (fecha: string | Date) => {
-  return new Date(fecha).toLocaleString('es-AR', {
+  const d = typeof fecha === 'string' ? new Date(fecha) : fecha;
+  return new Intl.DateTimeFormat('es-AR', {
+    timeZone: APP_TIMEZONE,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  });
+    hour12: false,
+  }).format(d);
 };
 
 function Fila({ etiqueta, valor }: { etiqueta: string; valor: React.ReactNode }) {
@@ -88,10 +93,10 @@ export default async function TicketDetallePage({
     notFound();
   }
 
-  // Acceso: lo ve el creador, cualquier ADMIN y un APROBADOR cuyo grupo
+  // Acceso: lo ve el creador, cualquier ADMIN, ADMINISTRACION y un APROBADOR cuyo grupo
   // incluya al creador (a él o a su delegado). Sin acceso → notFound()
   // (igual que el 404) para no revelar la existencia del ticket.
-  if (sesion.rol !== 'ADMIN') {
+  if (sesion.rol !== 'ADMIN' && sesion.rol !== 'ADMINISTRACION') {
     const esCreador = ticket.creador.id === sesion.id;
     const esAprobador = ticket.aprobadorId === sesion.id;
 
@@ -168,7 +173,7 @@ export default async function TicketDetallePage({
               valor={`${ticket.creador.nombre} (${ticket.creador.email})`}
             />
             <Fila
-              etiqueta="Aprobador"
+              etiqueta="Resuelto por"
               valor={
                 ticket.aprobador ? (
                   `${ticket.aprobador.nombre} (${ticket.aprobador.email})`

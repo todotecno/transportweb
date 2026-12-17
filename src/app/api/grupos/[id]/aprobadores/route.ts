@@ -216,13 +216,9 @@ export async function POST(
 
 /**
  * PATCH /api/grupos/[id]/aprobadores
- * Actualiza el aprobador titular y/o delegado de una fila existente
- * Body: { aprobadorId?, delegadoId? } - al menos uno debe venir
- * Nota: cambiar el titular requiere que la fila exista (se identifica por la pareja grupoId+aprobadorId actual)
- * Para simplicidad, el body debe incluir el aprobadorId actual para identificar la fila, y opcionalmente nuevoAprobadorId
- * Pero como la clave única es grupoId+aprobadorId, cambiar el titular implica borrar y crear.
- * En su lugar, haremos que el body traiga: { actualAprobadorId, nuevoAprobadorId?, delegadoId? }
- * Simplifiquemos: PATCH recibe { idFila: string, nuevoAprobadorId?, delegadoId? }
+ * Actualiza el delegado de una fila de aprobador del grupo
+ * Body: { idFila: string, delegadoId?: string | null }
+ * Solo el delegado puede modificarse; para cambiar el titular se elimina y crea una nueva fila.
  */
 export async function PATCH(
   request: NextRequest,

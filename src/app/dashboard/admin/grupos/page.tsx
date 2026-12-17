@@ -45,6 +45,7 @@ export default async function GruposPage() {
     <GruposAprobadoresClient
       grupos={grupos}
       usuariosConFacultad={usuariosConFacultad}
+      usuarioActualId={sesion.id}
     />
   );
 }

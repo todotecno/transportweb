@@ -26,6 +26,8 @@ export interface TicketMailData {
   empresa: { nombre: string; mail: string };
   usuario: { nombre: string; email: string };
   aprobador?: { nombre: string; email: string } | null;
+  /** Otros interesados (titulares y delegados del grupo, excluyendo al resolutor y al creador) */
+  interesados?: { nombre: string; email: string }[];
 }
 
 const LABEL_ESTADO: Record<TicketMailData['estado'], string> = {
@@ -212,15 +214,17 @@ export async function mailTicketCreado(t: TicketMailData): Promise<boolean> {
 /**
  * Ticket ACEPTADO: avisa al USUARIO y al APROBADOR (mail interno) y, por
  * separado, a la EMPRESA DE TRANSPORTE con los datos del traslado.
- * Devuelve false si alguno de los dos envíos falla.
+ * También notifica a otros titulares y delegados del grupo (interesados).
+ * Devuelve false si alguno de los dos envíos principales falla.
  */
 export async function mailTicketAceptado(t: TicketMailData): Promise<boolean> {
   const internos: string[] = [
     t.usuario.email,
     ...(t.aprobador?.email ? [t.aprobador.email] : []),
+    ...(t.interesados?.map((i) => i.email) ?? []),
   ];
 
-  // 1) Mail para el usuario y el aprobador
+  // 1) Mail para el usuario, el aprobador y los interesados
   const cuerpoInterno = `
     <p>Hola ${esc(t.usuario.nombre)},</p>
     <p>Tu ticket de transporte fue <strong>ACEPTADO</strong>${t.aprobador ? ` por ${esc(t.aprobador.nombre)}` : ''}. La empresa de transporte fue notificada y organizará el traslado.</p>
@@ -245,11 +249,14 @@ export async function mailTicketAceptado(t: TicketMailData): Promise<boolean> {
 }
 /**
  * Ticket DENEGADO: avisa al USUARIO y al APROBADOR con el motivo del rechazo.
+ * También notifica a otros titulares y delegados del grupo (interesados).
+ * No hay mail a la empresa para tickets denegados.
  * Devuelve false si no se pudo enviar.
  */
 export async function mailTicketRechazado(t: TicketMailData): Promise<boolean> {
   const destinatarios: string[] = [t.usuario.email];
   if (t.aprobador?.email) destinatarios.push(t.aprobador.email);
+  if (t.interesados?.length) destinatarios.push(...t.interesados.map((i) => i.email));
 
   const motivo = t.motivoRechazo?.trim() ? t.motivoRechazo.trim() : 'No se indicó un motivo.';
 

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { Rol } from '@prisma/client';
+import { getRangoMes, getEtiquetaMesActual, getRangoMesActual as getRangoMesActualFechas } from '@/lib/fechas';
 
 type RolAprobacion = Exclude<Rol, 'NORMAL' | 'ADMINISTRACION'>;
 
@@ -109,30 +110,6 @@ export async function getUsuariosConFacultadAprobacion() {
   }) as Promise<Array<{ id: string; nombre: string; email: string; rol: RolAprobacion }>>;
 }
 
-/**
- * Rango de un mes específico (hora local): primer día 00:00:00.000 a
- * último día 23:59:59.999. `mes` va de 1 a 12.
- */
-export function getRangoMes(anio: number, mes: number) {
-  const inicioMes = new Date(anio, mes - 1, 1, 0, 0, 0, 0);
-  // Día 0 del mes siguiente = último día del mes; se cubre hasta 23:59:59.999
-  const finMes = new Date(anio, mes, 0, 23, 59, 59, 999);
-  return { inicioMes, finMes };
-}
-
-/**
- * Rango del mes actual (hora local). Lo usa el resumen mensual del
- * dashboard admin para contar tickets ACEPTADO por fecha de creación.
- */
-export function getRangoMesActual() {
-  const ahora = new Date();
-  const { inicioMes, finMes } = getRangoMes(ahora.getFullYear(), ahora.getMonth() + 1);
-  // Capitalize first letter of month for consistency
-  const mesStr = ahora.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-  const etiquetaMes = mesStr.charAt(0).toUpperCase() + mesStr.slice(1);
-  return { inicioMes, finMes, etiquetaMes };
-}
-
 /** Tickets creados por el usuario actual (para la pestaña "Mi transporte") */
 export async function getTicketsUsuario(creadorId: string) {
   return prisma.ticket.findMany({
@@ -179,7 +156,7 @@ export const SELECT_TICKETS_MES = {
  * Lo usa el dashboard de ADMINISTRACION.
  */
 export async function getTicketsMesActual() {
-  const { inicioMes, finMes } = getRangoMesActual();
+  const { inicioMes, finMes } = getRangoMesActualFechas();
   return prisma.ticket.findMany({
     where: {
       fechaHora: { gte: inicioMes, lte: finMes },
@@ -188,3 +165,6 @@ export async function getTicketsMesActual() {
     orderBy: { fechaHora: 'desc' },
   });
 }
+
+// Re-export from fechas.ts for backward compatibility
+export { getRangoMesActual } from '@/lib/fechas';

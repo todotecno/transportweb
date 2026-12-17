@@ -141,9 +141,12 @@ async function main() {
 }
 
 main()
+  .then(() => {
+    console.log('Seed completed successfully');
+  })
   .catch((e) => {
     console.error(e);
-    process.exit(1);
+    return Promise.reject(e);
   })
   .finally(async () => {
     await prisma.$disconnect();

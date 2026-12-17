@@ -27,6 +27,7 @@ export interface AprobadorGrupo {
 export interface GruposAprobadoresClientProps {
   grupos: GrupoAdmin[];
   usuariosConFacultad: UsuarioConFacultad[];
+  usuarioActualId: string;
 }
 
 function rolLabel(rol: UsuarioConFacultad['rol']): string {
@@ -40,12 +41,14 @@ function rolClase(rol: UsuarioConFacultad['rol']): string {
 export default function GruposAprobadoresClient({
   grupos: gruposIniciales,
   usuariosConFacultad: usuariosIniciales,
+  usuarioActualId,
 }: GruposAprobadoresClientProps) {
   const [grupoSeleccionado, setGrupoSeleccionado] = useState<string>('');
   const [aprobadoresDelGrupo, setAprobadoresDelGrupo] = useState<AprobadorGrupo[]>([]);
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [errorAviso, setErrorAviso] = useState<string | null>(null);
+  const [errorModal, setErrorModal] = useState<string | null>(null);
   // Use props directly - they're already initialized server-side
   const grupos = gruposIniciales;
   const usuariosConFacultad = usuariosIniciales;
@@ -56,7 +59,9 @@ export default function GruposAprobadoresClient({
   const [aprobadorId, setAprobadorId] = useState('');
   const [delegadoId, setDelegadoId] = useState('');
   const [guardando, setGuardando] = useState(false);
-  const [errorModal, setErrorModal] = useState<string | null>(null);
+  // Confirmación para eliminar
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+  const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
 
   useEffect(() => {
     if (aviso) {
@@ -105,6 +110,38 @@ export default function GruposAprobadoresClient({
       cancelled = true;
     };
   }, [grupoSeleccionado]);
+
+  const abrirModalEliminar = (idFila: string) => {
+    setEliminandoId(idFila);
+    setMostrarConfirmacion(true);
+  };
+
+  const confirmarEliminar = async () => {
+    if (!eliminandoId || !grupoSeleccionado) return;
+    setMostrarConfirmacion(false);
+    setEliminandoId(null);
+    try {
+      const res = await fetch(`/api/grupos/${grupoSeleccionado}/aprobadores?idFila=${eliminandoId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.message || 'Error al eliminar');
+      }
+      setAviso('Aprobador eliminado del grupo.');
+      const refresh = await fetch(`/api/grupos/${grupoSeleccionado}/aprobadores`, { credentials: 'include' });
+      const data = await refresh.json();
+      setAprobadoresDelGrupo(data.aprobadores || []);
+    } catch (e) {
+      setErrorAviso(e instanceof Error ? e.message : 'Error al eliminar');
+    }
+  };
+
+  const cancelarEliminar = () => {
+    setMostrarConfirmacion(false);
+    setEliminandoId(null);
+  };
 
   const abrirModalCrear = () => {
     if (!grupoSeleccionado) return;
@@ -174,30 +211,14 @@ export default function GruposAprobadoresClient({
   };
 
   const eliminarAprobador = async (idFila: string) => {
-    if (!confirm('¿Eliminar este aprobador del grupo?')) return;
-    try {
-      const res = await fetch(`/api/grupos/${grupoSeleccionado}/aprobadores?idFila=${idFila}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        throw new Error(data?.message || 'Error al eliminar');
-      }
-      setAviso('Aprobador eliminado del grupo.');
-      const refresh = await fetch(`/api/grupos/${grupoSeleccionado}/aprobadores`, { credentials: 'include' });
-      const data = await refresh.json();
-      setAprobadoresDelGrupo(data.aprobadores || []);
-    } catch (e) {
-      setErrorAviso(e instanceof Error ? e.message : 'Error al eliminar');
-    }
+    abrirModalEliminar(idFila);
   };
 
-  // Filtrar usuarios disponibles para el selector (excluir los ya asignados como titulares en este grupo)
-  // En modo edición, incluir al titular actual para que se vea en el selector (aunque esté deshabilitado)
+  // Filtrar usuarios disponibles para el selector (excluir los ya asignados como titulares
+  // en este grupo, y excluir al usuario actual que no puede delegarse a sí mismo)
   const titularesIds = new Set(aprobadoresDelGrupo.map((a) => a.aprobador.id));
   const usuariosDisponibles = usuariosConFacultad.filter(
-    (u) => !titularesIds.has(u.id) || (modalAbierto === 'editar' && u.id === aprobadorId)
+    (u) => !titularesIds.has(u.id) && u.id !== usuarioActualId
   );
 
   return (
@@ -376,6 +397,12 @@ export default function GruposAprobadoresClient({
                     }`}
                   >
                     <option value="">Seleccioná un aprobador</option>
+                    {/* En modo editar, mostrar el titular actual (deshabilitado) */}
+                    {modalAbierto === 'editar' && aprobadorId && (
+                      <option value={aprobadorId} disabled>
+                        {usuariosConFacultad.find(u => u.id === aprobadorId)?.nombre} ({usuariosConFacultad.find(u => u.id === aprobadorId)?.email}) — {rolLabel(usuariosConFacultad.find(u => u.id === aprobadorId)?.rol as any)} (actual)
+                      </option>
+                    )}
                     {usuariosDisponibles.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.nombre} ({u.email}) — {rolLabel(u.rol)}
@@ -400,7 +427,7 @@ export default function GruposAprobadoresClient({
                   >
                     <option value="">— Quitar delegado —</option>
                     {usuariosConFacultad
-                      .filter((u) => u.id !== aprobadorId)
+                      .filter((u) => u.id !== aprobadorId && u.id !== usuarioActualId)
                       .map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.nombre} ({u.email}) — {rolLabel(u.rol)}
@@ -418,6 +445,43 @@ export default function GruposAprobadoresClient({
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmación para eliminar */}
+      {mostrarConfirmacion && (
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-confirmacion-title"
+        >
+          <div className="flex min-h-full items-center justify-center p-4">
+            <div className="fixed inset-0 bg-black/50" onClick={cancelarEliminar} />
+            <div className="relative w-full max-w-md rounded-xl bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b p-4">
+                <h3 id="modal-confirmacion-title" className="text-lg font-semibold text-gray-900">
+                  Confirmation
+                </h3>
+                <button onClick={cancelarEliminar} className="text-gray-400 hover:text-gray-500">
+                  <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div className="p-4">
+                <p className="text-sm text-gray-700">¿Eliminar este aprobador del grupo?</p>
+              </div>
+              <div className="flex justify-end gap-2 border-t pt-4">
+                <button onClick={cancelarEliminar} className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200">
+                  Cancelar
+                </button>
+                <button onClick={confirmarEliminar} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">
+                  Eliminar
+                </button>
+              </div>
             </div>
           </div>
         </div>

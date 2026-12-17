@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import type { Prisma } from '@prisma/client';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
-import { getRangoMes } from '@/lib/dashboard';
+import { getRangoMes, formatFechaHoraExcel } from '@/lib/fechas';
 import { SELECT_LISTADO } from '@/lib/ticketsFiltros';
 
 /**
@@ -18,10 +18,6 @@ const RE_MES = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 function pad2(n: number): string {
   return n.toString().padStart(2, '0');
-}
-
-function formatFechaHoraExcel(d: Date): string {
-  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
 export async function GET(request: NextRequest) {
@@ -76,7 +72,7 @@ export async function GET(request: NextRequest) {
       { header: 'Creado', key: 'creado', width: 18 },
       { header: 'Fecha / Hora', key: 'fechaHora', width: 18 },
       { header: 'Empresa', key: 'empresa', width: 28 },
-      { header: 'Aprobador', key: 'aprobador', width: 28 },
+      { header: 'Resuelto por', key: 'aprobador', width: 28 },
       { header: 'Estado', key: 'estado', width: 12 },
       { header: 'Motivo de rechazo', key: 'motivoRechazo', width: 40 },
     ];

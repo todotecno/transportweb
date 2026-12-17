@@ -3,6 +3,7 @@ import { getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario, getU
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardAprobadorClient, { GrupoConDelegado, UsuarioConFacultad } from './DashboardAprobadorClient';
+import { dashboardPorRol } from '@/lib/rutas';
 import { Rol } from '@prisma/client';
 
 type RolAprobacion = Exclude<Rol, 'NORMAL' | 'ADMINISTRACION'>;
@@ -37,9 +38,11 @@ export default async function DashboardAprobadorPage() {
     redirect('/dev-login');
   }
 
-  // Solo APROBADOR usa este dashboard
-  if (sesion.rol !== 'APROBADOR') {
-    redirect('/dev-login');
+  // Solo APROBADOR y ADMIN usan este dashboard; ADMIN también ve su
+  // bandeja de tickets y tiene acceso a la gestión completa.
+  // Otros roles van a su dashboard correspondiente.
+  if (sesion.rol !== 'APROBADOR' && sesion.rol !== 'ADMIN') {
+    redirect(dashboardPorRol(sesion.rol));
   }
 
   let pendientes: Awaited<ReturnType<typeof getTicketsPendientesRevisar>> = [];
@@ -98,6 +101,8 @@ export default async function DashboardAprobadorPage() {
       usuarioRol={sesion.rol}
       misGruposConDelegado={misGruposConDelegado}
       usuariosConFacultad={usuariosConFacultad}
+      usuariosConFacultadGrupos={usuariosConFacultad}
+      usuarioActualId={sesion.id}
     />
   );
 }

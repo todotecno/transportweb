@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
 import { esErrorDBNoDisponible } from '@/lib/prisma';
 import { mailTicketCreado } from '@/lib/mail';
+import { encontrarDestinatarios, Destinatario } from '@/lib/destinatarios';
 
 interface CreateTicketBody {
   transportistaId: string;
@@ -15,20 +16,6 @@ interface CreateTicketBody {
   fechaHora: string; // ISO string
   motivo: string;
   observaciones?: string;
-}
-
-interface Destinatario {
-  id: string;
-  nombre: string;
-  email: string;
-}
-
-interface Destinatarios {
-  aprobador: Destinatario | null;
-  delegado: Destinatario | null;
-  todosTitulares: Destinatario[];
-  todosDelegados: Destinatario[];
-  todosAdmins: Destinatario[];
 }
 
 function validarTicket(body: unknown): body is CreateTicketBody {
@@ -67,10 +54,10 @@ function validarTicket(body: unknown): body is CreateTicketBody {
   const lngDestino = b.destinoLng;
 
   if (
-    (latOrigen !== undefined && latOrigen !== null && (latOrigen as number) < -90 || (latOrigen as number) > 90) ||
-    (lngOrigen !== undefined && lngOrigen !== null && (lngOrigen as number) < -180 || (lngOrigen as number) > 180) ||
-    (latDestino !== undefined && latDestino !== null && (latDestino as number) < -90 || (latDestino as number) > 90) ||
-    (lngDestino !== undefined && lngDestino !== null && (lngDestino as number) < -180 || (lngDestino as number) > 180)
+    (latOrigen !== undefined && latOrigen !== null && ((latOrigen as number) < -90 || (latOrigen as number) > 90)) ||
+    (lngOrigen !== undefined && lngOrigen !== null && ((lngOrigen as number) < -180 || (lngOrigen as number) > 180)) ||
+    (latDestino !== undefined && latDestino !== null && ((latDestino as number) < -90 || (latDestino as number) > 90)) ||
+    (lngDestino !== undefined && lngDestino !== null && ((lngDestino as number) < -180 || (lngDestino as number) > 180))
   ) {
     return false;
   }
@@ -83,71 +70,6 @@ function validarTicket(body: unknown): body is CreateTicketBody {
   if (lngDestino !== undefined && lngDestino !== null && typeof lngDestino !== 'number') return false;
 
   return true;
-}
-
-/**
- * Titulares y delegado del grupo del creador. Si no hay grupo (o el grupo no
- * tiene aprobadores), el ticket cae en la bandeja del primer ADMIN.
- * Consulta todos los registros de GrupoAprobador para el grupo para notificar
- * a todos los titulares asignados.
- */
-async function encontrarDestinatarios(grupoId: string | null): Promise<Destinatarios> {
-  if (grupoId) {
-    const gas = await prisma.grupoAprobador.findMany({
-      where: { grupoId },
-      orderBy: { createdAt: 'asc' },
-      select: {
-        aprobador: { select: { id: true, nombre: true, email: true } },
-        delegado: { select: { id: true, nombre: true, email: true } },
-      },
-    });
-
-    if (gas.length > 0) {
-      // El primer aprobador es el titular principal (para asignar aprobadorId en BD)
-      const aprobadorPrincipal = gas[0].aprobador;
-
-      // Recolectar todos los titulares únicos
-      const mapTitulares = new Map<string, Destinatario>();
-      gas.forEach((g) => {
-        if (g.aprobador) {
-          mapTitulares.set(g.aprobador.id, g.aprobador);
-        }
-      });
-      const todosTitulares = Array.from(mapTitulares.values());
-
-      // Recolectar delegados únicos (excluyendo a los propios titulares)
-      const mapDelegados = new Map<string, Destinatario>();
-      gas.forEach((g) => {
-        if (g.delegado && !mapTitulares.has(g.delegado.id)) {
-          mapDelegados.set(g.delegado.id, g.delegado);
-        }
-      });
-      const todosDelegados = Array.from(mapDelegados.values());
-
-      return {
-        aprobador: aprobadorPrincipal,
-        delegado: todosDelegados[0] ?? null, // se conserva por compatibilidad
-        todosTitulares,
-        todosDelegados,
-        todosAdmins: [], // no se usa cuando hay grupo con aprobadores
-      };
-    }
-  }
-
-  // Fallback: notify all admins
-  const todosAdmins = await prisma.usuario.findMany({
-    where: { rol: 'ADMIN' },
-    orderBy: { createdAt: 'asc' },
-    select: { id: true, nombre: true, email: true },
-  });
-
-  return {
-    aprobador: null,
-    delegado: null,
-    todosTitulares: [],
-    todosDelegados: [],
-    todosAdmins,
-  };
 }
 
 export async function POST(request: NextRequest) {
@@ -254,7 +176,7 @@ export async function POST(request: NextRequest) {
         `[tickets] No hay destinatarios para el ticket #${ticket.numero}. No hay titulares ni admins.`
       );
     } else {
-      const envios: Promise<boolean>[] = notificaciones.map((t) => {
+      const envios: Promise<boolean>[] = notificaciones.map((t: Destinatario) => {
         return mailTicketCreado({
           ...datosMail,
           aprobador: t,

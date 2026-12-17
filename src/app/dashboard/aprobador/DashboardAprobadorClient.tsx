@@ -104,6 +104,10 @@ interface DashboardAprobadorClientProps {
   misGruposConDelegado?: GrupoConDelegado[];
   /** Usuarios con facultad de aprobación (APROBADOR/ADMIN) para elegir delegado. */
   usuariosConFacultad?: UsuarioConFacultad[];
+  /** Solo el dashboard admin: usuarios con facultad de aprobación para la gestión de grupos. */
+  usuariosConFacultadGrupos?: UsuarioConFacultad[];
+  /** Solo el dashboard admin: ID del usuario actual (para excluir de selectores de delegación). */
+  usuarioActualId?: string;
 }
 
 type EstadoTicket = 'PENDIENTE' | 'ACEPTADO' | 'DENEGADO';
@@ -175,6 +179,8 @@ export default function DashboardAprobadorClient({
   initialTransportistasGestion,
   misGruposConDelegado = [],
   usuariosConFacultad = [],
+  usuariosConFacultadGrupos = [],
+  usuarioActualId,
 }: DashboardAprobadorClientProps) {
   const [activeTab, setActiveTab] = useState<
     'revision' | 'mi-transporte' | 'usuarios' | 'transportistas' | 'delegacion' | 'grupos'
@@ -406,9 +412,8 @@ export default function DashboardAprobadorClient({
           ? `Delegación asignada a ${actualizado.delegado.nombre} en el grupo "${actualizado.grupo.nombre}".`
           : `Delegación quitada del grupo "${actualizado.grupo.nombre}".`
       );
-      // Recargar la página para reflejar cambios (o actualizar estado local)
-      // Por simplicidad recargamos; en producción se actualizaría el estado local
-      window.location.reload();
+      // Cerrar modal de delegación para reflejar cambios
+      cerrarDelegacion();
     } catch (e) {
       setErrorDelegacion(e instanceof Error ? e.message : 'Error al guardar la delegación');
     } finally {
@@ -1071,12 +1076,13 @@ export default function DashboardAprobadorClient({
           </div>
         )}
 
-        {activeTab === 'grupos' && usuarioRol === 'ADMIN' && grupos && usuariosConFacultad && (
+        {activeTab === 'grupos' && usuarioRol === 'ADMIN' && grupos && usuariosConFacultadGrupos && (
           <div>
             <h2 className="mb-6 text-2xl font-bold text-gray-900">Gestión de Aprobadores por Grupo</h2>
             <GruposAprobadoresClient
               grupos={grupos}
-              usuariosConFacultad={usuariosConFacultad as UsuarioConFacultadGrupos[]}
+              usuariosConFacultad={usuariosConFacultadGrupos}
+              usuarioActualId={usuarioActualId ?? ''}
             />
           </div>
         )}
