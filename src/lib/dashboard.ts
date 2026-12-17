@@ -70,6 +70,33 @@ export async function getTransportistas() {
   });
 }
 
+/** Todos los usuarios con su grupo asignado (tabla de usuarios del admin) */
+export async function getUsuariosAdmin() {
+  return prisma.usuario.findMany({
+    select: {
+      id: true,
+      nombre: true,
+      email: true,
+      rol: true,
+      grupoId: true,
+    },
+    orderBy: { nombre: 'asc' },
+  });
+}
+
+/** Grupos disponibles para asignar a usuarios (tabla de usuarios del admin) */
+export async function getGrupos() {
+  return prisma.grupo.findMany({
+    select: { id: true, nombre: true },
+    orderBy: { nombre: 'asc' },
+  });
+}
+
+/** Transportistas completos para la gestión de transportistas del admin */
+export async function getTransportistasAdmin() {
+  return prisma.transportista.findMany({ orderBy: { nombre: 'asc' } });
+}
+
 /**
  * Rango de un mes específico (hora local): primer día 00:00:00.000 a
  * último día 23:59:59.999. `mes` va de 1 a 12.

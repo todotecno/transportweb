@@ -1,5 +1,13 @@
 import { getSesionActual } from '@/lib/auth';
-import { getRangoMesActual, getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario } from '@/lib/dashboard';
+import {
+  getGrupos,
+  getRangoMesActual,
+  getTicketsPendientesRevisar,
+  getTransportistas,
+  getTransportistasAdmin,
+  getTicketsUsuario,
+  getUsuariosAdmin,
+} from '@/lib/dashboard';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardAprobadorClient from '../aprobador/DashboardAprobadorClient';
@@ -49,14 +57,31 @@ export default async function DashboardAdminPage() {
   let pendientes: Awaited<ReturnType<typeof getTicketsPendientesRevisar>> = [];
   let transportistas: Awaited<ReturnType<typeof getTransportistas>> = [];
   let ticketsPropios: Awaited<ReturnType<typeof getTicketsUsuario>> = [];
-  let resumenMes: Awaited<ReturnType<typeof getResumenMes>> = { totalAceptadosMes: 0, etiquetaMes: '' };
+  let resumenMes: Awaited<ReturnType<typeof getResumenMes>> = {
+    totalAceptadosMes: 0,
+    etiquetaMes: '',
+  };
+  let usuarios: Awaited<ReturnType<typeof getUsuariosAdmin>> = [];
+  let grupos: Awaited<ReturnType<typeof getGrupos>> = [];
+  let transportistasGestion: Awaited<ReturnType<typeof getTransportistasAdmin>> = [];
 
   try {
-    [pendientes, transportistas, ticketsPropios, resumenMes] = await Promise.all([
+    [
+      pendientes,
+      transportistas,
+      ticketsPropios,
+      resumenMes,
+      usuarios,
+      grupos,
+      transportistasGestion,
+    ] = await Promise.all([
       getTicketsPendientesRevisar(sesion.id, 'ADMIN'),
       getTransportistas(),
       getTicketsUsuario(sesion.id),
       getResumenMes(),
+      getUsuariosAdmin(),
+      getGrupos(),
+      getTransportistasAdmin(),
     ]);
   } catch (error) {
     // DB no disponible: redirigir al login con aviso
@@ -83,6 +108,9 @@ export default async function DashboardAdminPage() {
       // el mes; las dos columnas de fecha permiten ver la diferencia entre la
       // fecha de creación y la del viaje).
       verTodosTicketsUrl="/dashboard/admin/tickets?estado=ACEPTADO"
+      initialUsuarios={usuarios}
+      grupos={grupos}
+      initialTransportistasGestion={transportistasGestion}
     />
   );
 }
