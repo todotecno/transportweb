@@ -7,7 +7,7 @@ import DbErrorBanner from './DbErrorBanner';
 async function getUsuariosPorRol() {
   // findMany por rol: se listan TODOS los usuarios de cada rol
   // (no solo el primero), para poder elegir cualquier cuenta de prueba
-  const [normal, aprobador, admin] = await Promise.all([
+  const [normal, aprobador, admin, administracion] = await Promise.all([
     prisma.usuario.findMany({
       where: { rol: Rol.NORMAL },
       select: { id: true, email: true, nombre: true, rol: true },
@@ -23,9 +23,14 @@ async function getUsuariosPorRol() {
       select: { id: true, email: true, nombre: true, rol: true },
       orderBy: { createdAt: 'asc' },
     }),
+    prisma.usuario.findMany({
+      where: { rol: Rol.ADMINISTRACION },
+      select: { id: true, email: true, nombre: true, rol: true },
+      orderBy: { createdAt: 'asc' },
+    }),
   ]);
 
-  return { normal, aprobador, admin };
+  return { normal, aprobador, admin, administracion };
 }
 
 export default async function DevLoginPage() {
@@ -64,7 +69,7 @@ export default async function DevLoginPage() {
     );
   }
 
-  const { normal, aprobador, admin } = data;
+  const { normal, aprobador, admin, administracion } = data;
 
   return (
     <main className="flex min-h-screen items-center justify-center p-8 bg-gray-50">
@@ -77,12 +82,13 @@ export default async function DevLoginPage() {
           <p className="mt-1 text-sm text-amber-600 font-medium">Solo disponible en desarrollo (NODE_ENV=development)</p>
         </div>
 
-        <DevLoginForm usuariosPorRol={{ admin, aprobador, normal }} />
+        <DevLoginForm usuariosPorRol={{ admin, aprobador, normal, administracion }} />
 
         <div className="mt-6 p-4 bg-gray-50 rounded-lg text-sm text-gray-600">
           <p className="font-medium mb-2">Usuarios de prueba (seed):</p>
           <ul className="space-y-1 text-left">
             <li><code className="bg-gray-200 px-1">admin@example.com</code> — ADMIN</li>
+            <li><code className="bg-gray-200 px-1">administracion@example.com</code> — ADMINISTRACION</li>
             <li><code className="bg-gray-200 px-1">aprobador@example.com</code> — APROBADOR (titular)</li>
             <li><code className="bg-gray-200 px-1">aprobador2@example.com</code> — APROBADOR (delegado)</li>
             <li><code className="bg-gray-200 px-1">user1@example.com</code> / <code className="bg-gray-200 px-1">user2@example.com</code> — NORMAL (grupo)</li>

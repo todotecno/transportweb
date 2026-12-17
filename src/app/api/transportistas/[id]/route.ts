@@ -46,10 +46,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ message: 'No autenticado' }, { status: 401 });
     }
 
-    // La edición de transportistas es exclusiva de ADMIN
-    if (sesion.rol !== 'ADMIN') {
+    // La edición de transportistas es exclusiva de ADMIN y ADMINISTRACION
+    if (sesion.rol !== 'ADMIN' && sesion.rol !== 'ADMINISTRACION') {
       return NextResponse.json(
-        { message: 'Solo un admin puede editar transportistas' },
+        { message: 'Solo un admin o administración puede editar transportistas' },
         { status: 403 }
       );
     }

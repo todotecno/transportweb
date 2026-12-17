@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 
-type RolUsuario = 'NORMAL' | 'APROBADOR' | 'ADMIN';
+type RolUsuario = 'NORMAL' | 'APROBADOR' | 'ADMIN' | 'ADMINISTRACION';
 
 export interface UsuarioAdmin {
   id: string;
@@ -26,6 +26,7 @@ const ROLES: { value: RolUsuario; label: string }[] = [
   { value: 'NORMAL', label: 'Usuario' },
   { value: 'APROBADOR', label: 'Aprobador' },
   { value: 'ADMIN', label: 'Admin' },
+  { value: 'ADMINISTRACION', label: 'Administración' },
 ];
 
 function rolLabel(rol: RolUsuario): string {
@@ -38,6 +39,8 @@ function rolClase(rol: RolUsuario): string {
       return 'bg-purple-100 text-purple-800';
     case 'APROBADOR':
       return 'bg-blue-100 text-blue-800';
+    case 'ADMINISTRACION':
+      return 'bg-indigo-100 text-indigo-800';
     default:
       return 'bg-gray-100 text-gray-800';
   }

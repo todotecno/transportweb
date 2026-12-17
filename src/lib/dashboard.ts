@@ -144,3 +144,33 @@ export async function getTicketsUsuario(creadorId: string) {
     orderBy: { createdAt: 'desc' },
   });
 }
+
+/** Select para la tabla de tickets del mes (misma info que la exportación admin) */
+export const SELECT_TICKETS_MES = {
+  id: true,
+  numero: true,
+  origen: true,
+  destino: true,
+  fechaHora: true,
+  estado: true,
+  createdAt: true,
+  creador: { select: { nombre: true, email: true } },
+  transportista: { select: { nombre: true } },
+  aprobador: { select: { nombre: true } },
+} as const;
+
+/**
+ * Todos los tickets del mes actual (por fecha del viaje = fechaHora), igual que
+ * el criterio del resumen mensual pero sin filtrar por estado ACEPTADO.
+ * Lo usa el dashboard de ADMINISTRACION.
+ */
+export async function getTicketsMesActual() {
+  const { inicioMes, finMes } = getRangoMesActual();
+  return prisma.ticket.findMany({
+    where: {
+      fechaHora: { gte: inicioMes, lte: finMes },
+    },
+    select: SELECT_TICKETS_MES,
+    orderBy: { fechaHora: 'desc' },
+  });
+}

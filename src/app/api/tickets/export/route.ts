@@ -11,7 +11,7 @@ import { SELECT_LISTADO } from '@/lib/ticketsFiltros';
  * - Sin parámetros: TODOS los tickets (todo el historial), sin filtros.
  * - `mes=YYYY-MM`: solo los tickets cuyo viaje (`fechaHora`) cae en ese mes
  *   (fecha del viaje, no la de creación del ticket).
- * Requiere rol ADMIN.
+ * Requiere rol ADMIN o ADMINISTRACION.
  */
 
 const RE_MES = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -30,9 +30,9 @@ export async function GET(request: NextRequest) {
     if (!sesion) {
       return NextResponse.json({ message: 'No autenticado' }, { status: 401 });
     }
-    if (sesion.rol !== 'ADMIN') {
+    if (sesion.rol !== 'ADMIN' && sesion.rol !== 'ADMINISTRACION') {
       return NextResponse.json(
-        { message: 'Solo el rol ADMIN puede exportar tickets' },
+        { message: 'Solo los roles ADMIN y ADMINISTRACION pueden exportar tickets' },
         { status: 403 }
       );
     }

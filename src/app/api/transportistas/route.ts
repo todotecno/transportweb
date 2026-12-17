@@ -32,10 +32,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'No autenticado' }, { status: 401 });
     }
 
-    // El alta de transportistas es exclusiva de ADMIN
-    if (sesion.rol !== 'ADMIN') {
+    // El alta de transportistas es exclusiva de ADMIN y ADMINISTRACION
+    if (sesion.rol !== 'ADMIN' && sesion.rol !== 'ADMINISTRACION') {
       return NextResponse.json(
-        { message: 'Solo un admin puede crear transportistas' },
+        { message: 'Solo un admin o administración puede crear transportistas' },
         { status: 403 }
       );
     }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma, esErrorDBNoDisponible } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
 
-const ROLES_VALIDOS = ['NORMAL', 'APROBADOR', 'ADMIN'] as const;
+const ROLES_VALIDOS = ['NORMAL', 'APROBADOR', 'ADMIN', 'ADMINISTRACION'] as const;
 type RolValido = (typeof ROLES_VALIDOS)[number];
 
 /**
@@ -74,7 +74,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json(
         {
           message:
-            'Datos inválidos: rol debe ser NORMAL, APROBADOR o ADMIN; grupoId debe ser un id de grupo o null',
+            'Datos inválidos: rol debe ser NORMAL, APROBADOR, ADMIN o ADMINISTRACION; grupoId debe ser un id de grupo o null',
         },
         { status: 400 }
       );

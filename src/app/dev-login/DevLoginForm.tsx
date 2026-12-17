@@ -6,13 +6,14 @@ export interface DevUsuario {
   id: string;
   email: string;
   nombre: string;
-  rol: 'NORMAL' | 'APROBADOR' | 'ADMIN';
+  rol: 'NORMAL' | 'APROBADOR' | 'ADMIN' | 'ADMINISTRACION';
 }
 
 export interface DevUsuariosPorRol {
   admin: DevUsuario[];
   aprobador: DevUsuario[];
   normal: DevUsuario[];
+  administracion: DevUsuario[];
 }
 
 interface DevLoginFormProps {
@@ -23,10 +24,12 @@ const rolConfig: Record<DevUsuario['rol'], { label: string; color: string }> = {
   NORMAL: { label: 'Usuario Normal', color: 'bg-green-600 hover:bg-green-700' },
   APROBADOR: { label: 'Aprobador', color: 'bg-blue-600 hover:bg-blue-700' },
   ADMIN: { label: 'Administrador', color: 'bg-purple-600 hover:bg-purple-700' },
+  ADMINISTRACION: { label: 'Administración', color: 'bg-indigo-600 hover:bg-indigo-700' },
 };
 
 const secciones: Array<{ clave: keyof DevUsuariosPorRol; titulo: string }> = [
   { clave: 'admin', titulo: 'Administradores' },
+  { clave: 'administracion', titulo: 'Administración' },
   { clave: 'aprobador', titulo: 'Aprobadores' },
   { clave: 'normal', titulo: 'Usuarios' },
 ];

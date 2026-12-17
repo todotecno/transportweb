@@ -9,6 +9,7 @@ const prisma = new PrismaClient();
  * - ADMIN: ve la bandeja completa (incluye tickets de usuarios sin grupo).
  * - APROBADOR titular + delegado del mismo grupo: ambos ven sus tickets.
  * - Usuario SIN grupo: su ticket cae en la bandeja de un ADMIN.
+ * - ADMINISTRACION: acceso solo a /dashboard/management (ABM transportistas + tickets del mes).
  *
  * Nota: el sistema de acceso final es SSO (Google/Microsoft, ver Idea.txt).
  * No hay contraseñas: el login de desarrollo usa cookies de sesión firmadas.
@@ -32,6 +33,15 @@ async function main() {
       email: 'admin@example.com',
       nombre: 'Administrador',
       rol: 'ADMIN',
+    },
+  });
+
+  // Create ADMINISTRACION
+  await prisma.usuario.create({
+    data: {
+      email: 'administracion@example.com',
+      nombre: 'Administración',
+      rol: 'ADMINISTRACION',
     },
   });
 
