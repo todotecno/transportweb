@@ -1,5 +1,5 @@
 import { getSesionActual } from '@/lib/auth';
-import { getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario, getUsuariosConFacultadAprobacion, getUsuariosAdmin, getGrupos, getRangoMesActual } from '@/lib/dashboard';
+import { getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario, getUsuariosConFacultadAprobacion, getUsuariosAdmin, getGrupos, getRangoMesActual, getTransportistasAdmin } from '@/lib/dashboard';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import DashboardAprobadorClient, { GrupoConDelegado, UsuarioConFacultad } from './DashboardAprobadorClient';
@@ -49,6 +49,7 @@ export default async function DashboardAprobadorPage() {
   let usuariosConFacultad: UsuarioConFacultad[] = [];
   let grupos: GrupoAdmin[] = [];
   let usuarios: UsuarioAdmin[] = [];
+  let transportistasGestion: Awaited<ReturnType<typeof getTransportistasAdmin>> = [];
   let totalAceptadosMes: number = 0;
   let etiquetaMes: string = '';
   let verTodosTicketsUrl: string | undefined;
@@ -107,6 +108,7 @@ export default async function DashboardAprobadorPage() {
         usuariosRes,
         gruposRes,
         usuariosFacultadRes,
+        transportistasGestionRes,
       ] = await Promise.all([
         getTicketsPendientesRevisar(sesion.id, 'ADMIN'),
         getTransportistas(),
@@ -115,6 +117,7 @@ export default async function DashboardAprobadorPage() {
         getUsuariosAdmin(),
         getGrupos(),
         getUsuariosConFacultadAprobacion(),
+        getTransportistasAdmin(),
       ]);
       pendientes = pendientesRes;
       transportistas = transportistasRes;
@@ -124,6 +127,7 @@ export default async function DashboardAprobadorPage() {
       usuarios = usuariosRes;
       grupos = gruposRes;
       usuariosConFacultad = usuariosFacultadRes;
+      transportistasGestion = transportistasGestionRes;
       
       // Set default verTodosTicketsUrl for admins
       verTodosTicketsUrl = '/dashboard/admin/tickets?estado=ACEPTADO';
@@ -149,9 +153,9 @@ export default async function DashboardAprobadorPage() {
       verTodosTicketsUrl={verTodosTicketsUrl}
       initialUsuarios={sesion.rol === 'ADMIN' ? usuarios : undefined}
       grupos={sesion.rol === 'ADMIN' ? grupos : undefined}
-      initialTransportistasGestion={sesion.rol === 'ADMIN' ? [] : undefined}
+      initialTransportistasGestion={sesion.rol === 'ADMIN' ? transportistasGestion : undefined}
       misGruposConDelegado={sesion.rol === 'APROBADOR' ? misGruposConDelegado : []}
-      usuariosConFacultad={sesion.rol === 'ADMIN' ? usuariosConFacultad : undefined}
+      usuariosConFacultad={usuariosConFacultad}
     />
   );
 }

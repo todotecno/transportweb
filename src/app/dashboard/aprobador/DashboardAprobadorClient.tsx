@@ -1318,7 +1318,7 @@ export default function DashboardAprobadorClient({
                       htmlFor="delegado-select"
                       className="mb-1 block text-sm font-medium text-gray-700"
                     >
-                      Nuevo delegado <span className="text-red-500">*</span>
+                      Delegado (opcional)
                     </label>
                     <select
                       id="delegado-select"

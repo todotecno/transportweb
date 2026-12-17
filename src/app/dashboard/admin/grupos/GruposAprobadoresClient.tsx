@@ -45,6 +45,7 @@ export default function GruposAprobadoresClient({
   const [aprobadoresDelGrupo, setAprobadoresDelGrupo] = useState<AprobadorGrupo[]>([]);
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [errorAviso, setErrorAviso] = useState<string | null>(null);
   // Use props directly - they're already initialized server-side
   const grupos = gruposIniciales;
   const usuariosConFacultad = usuariosIniciales;
@@ -63,6 +64,13 @@ export default function GruposAprobadoresClient({
       return () => clearTimeout(t);
     }
   }, [aviso]);
+
+  useEffect(() => {
+    if (errorAviso) {
+      const t = setTimeout(() => setErrorAviso(null), 5000);
+      return () => clearTimeout(t);
+    }
+  }, [errorAviso]);
 
   // Cargar aprobadores del grupo seleccionado
   useEffect(() => {
@@ -181,19 +189,24 @@ export default function GruposAprobadoresClient({
       const data = await refresh.json();
       setAprobadoresDelGrupo(data.aprobadores || []);
     } catch (e) {
-      setAviso(e instanceof Error ? e.message : 'Error al eliminar');
+      setErrorAviso(e instanceof Error ? e.message : 'Error al eliminar');
     }
   };
 
   // Filtrar usuarios disponibles para el selector (excluir los ya asignados como titulares en este grupo)
   // En modo edición, incluir al titular actual para que se vea en el selector (aunque esté deshabilitado)
   const titularesIds = new Set(aprobadoresDelGrupo.map((a) => a.aprobador.id));
-  const usuariosDisponibles = usuariosConFacultad.filter((u) => !titularesIds.has(u.id) || editandoId === null || aprobadoresDelGrupo.find(a => a.id === editandoId)?.aprobador.id === u.id);
+  const usuariosDisponibles = usuariosConFacultad.filter(
+    (u) => !titularesIds.has(u.id) || (modalAbierto === 'editar' && u.id === aprobadorId)
+  );
 
   return (
     <div>
       {aviso && (
         <div className="mb-4 rounded-lg bg-green-100 px-4 py-3 text-sm text-green-800">{aviso}</div>
+      )}
+      {errorAviso && (
+        <div className="mb-4 rounded-lg bg-red-100 px-4 py-3 text-sm text-red-800">{errorAviso}</div>
       )}
 
       {/* Selector de grupo */}

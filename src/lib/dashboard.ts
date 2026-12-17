@@ -127,7 +127,9 @@ export function getRangoMes(anio: number, mes: number) {
 export function getRangoMesActual() {
   const ahora = new Date();
   const { inicioMes, finMes } = getRangoMes(ahora.getFullYear(), ahora.getMonth() + 1);
-  const etiquetaMes = ahora.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+  // Capitalize first letter of month for consistency
+  const mesStr = ahora.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+  const etiquetaMes = mesStr.charAt(0).toUpperCase() + mesStr.slice(1);
   return { inicioMes, finMes, etiquetaMes };
 }
 
