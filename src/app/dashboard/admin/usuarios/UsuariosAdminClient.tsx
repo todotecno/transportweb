@@ -103,9 +103,7 @@ export default function UsuariosAdminClient({
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         if (res.status === 401 || res.status === 503) {
-          alert(
-            'Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.'
-          );
+          setAviso('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
           setGuardando(false);
           return;
         }
@@ -120,7 +118,7 @@ export default function UsuariosAdminClient({
       setAviso(`Usuario ${actualizado.nombre} actualizado.`);
       setEditando(null);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Error al actualizar el usuario');
+      setAviso(error instanceof Error ? error.message : 'Error al actualizar el usuario');
     } finally {
       setGuardando(false);
     }
@@ -142,9 +140,7 @@ export default function UsuariosAdminClient({
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         if (res.status === 401 || res.status === 503) {
-          alert(
-            'Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.'
-          );
+          setAviso('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
           setCreandoGrupo(false);
           return;
         }
@@ -155,7 +151,7 @@ export default function UsuariosAdminClient({
       setNombreGrupoNuevo('');
       setAviso(`Grupo ${nuevo.nombre} creado.`);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Error al crear el grupo');
+      setAviso(error instanceof Error ? error.message : 'Error al crear el grupo');
     } finally {
       setCreandoGrupo(false);
     }

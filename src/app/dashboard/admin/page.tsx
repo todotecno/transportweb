@@ -1,4 +1,5 @@
 import { getSesionActual } from '@/lib/auth';
+import { dashboardPorRol } from '@/lib/rutas';
 import {
   getGrupos,
   getRangoMesActual,
@@ -50,7 +51,7 @@ export default async function DashboardAdminPage() {
   // El panel de administración es exclusivo de ADMIN; los demás roles vuelven
   // a su dashboard correspondiente (defensa en profundidad: el proxy también).
   if (sesion.rol !== 'ADMIN') {
-    redirect(sesion.rol === 'APROBADOR' ? '/dashboard/aprobador' : '/dashboard/usuario');
+    redirect(dashboardPorRol(sesion.rol));
   }
 
   let pendientes: Awaited<ReturnType<typeof getTicketsPendientesRevisar>> = [];

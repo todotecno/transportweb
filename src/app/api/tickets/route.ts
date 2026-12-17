@@ -28,28 +28,61 @@ interface Destinatarios {
   delegado: Destinatario | null;
   todosTitulares: Destinatario[];
   todosDelegados: Destinatario[];
+  todosAdmins: Destinatario[];
 }
 
 function validarTicket(body: unknown): body is CreateTicketBody {
   if (!body || typeof body !== 'object') return false;
   const b = body as Record<string, unknown>;
-  return (
-    typeof b.transportistaId === 'string' &&
-    b.transportistaId.length > 0 &&
-    typeof b.origen === 'string' &&
-    b.origen.trim().length > 0 &&
-    typeof b.destino === 'string' &&
-    b.destino.trim().length > 0 &&
-    typeof b.fechaHora === 'string' &&
-    !isNaN(Date.parse(b.fechaHora)) &&
-    typeof b.motivo === 'string' &&
-    b.motivo.trim().length > 0 &&
-    (b.observaciones === undefined || typeof b.observaciones === 'string') &&
-    (b.origenLat === undefined || b.origenLat === null || typeof b.origenLat === 'number') &&
-    (b.origenLng === undefined || b.origenLng === null || typeof b.origenLng === 'number') &&
-    (b.destinoLat === undefined || b.destinoLat === null || typeof b.destinoLat === 'number') &&
-    (b.destinoLng === undefined || b.destinoLng === null || typeof b.destinoLng === 'number')
-  );
+  
+  // Validar campos obligatorios básicos
+  if (
+    !(typeof b.transportistaId === 'string' && b.transportistaId.length > 0) ||
+    !(typeof b.origen === 'string' && b.origen.trim().length > 0) ||
+    !(typeof b.destino === 'string' && b.destino.trim().length > 0) ||
+    !(typeof b.fechaHora === 'string' && !isNaN(Date.parse(b.fechaHora))) ||
+    !(typeof b.motivo === 'string' && b.motivo.trim().length > 0)
+  ) {
+    return false;
+  }
+
+  // Validar LONGITUDES: string < 200 chars
+  if (b.origen !== undefined && (b.origen as string).length > 200) return false;
+  if (b.destino !== undefined && (b.destino as string).length > 200) return false;
+  if (b.motivo !== undefined && (b.motivo as string).length > 500) return false;
+  if (b.observaciones !== undefined && (b.observaciones as string).length > 1000) return false;
+
+  // Validar FECHA: no puede ser del pasado
+  const fechaTicket = new Date(b.fechaHora as string);
+  const ahora = new Date();
+  // Permitir fechas de hoy en adelante (con margen de 1 min para tolerancia)
+  if (fechaTicket < new Date(ahora.getTime() - 60000)) {
+    return false;
+  }
+
+  // Validar LAT/LNG: rangos geográficos válidos
+  const latOrigen = b.origenLat;
+  const lngOrigen = b.origenLng;
+  const latDestino = b.destinoLat;
+  const lngDestino = b.destinoLng;
+
+  if (
+    (latOrigen !== undefined && latOrigen !== null && (latOrigen as number) < -90 || (latOrigen as number) > 90) ||
+    (lngOrigen !== undefined && lngOrigen !== null && (lngOrigen as number) < -180 || (lngOrigen as number) > 180) ||
+    (latDestino !== undefined && latDestino !== null && (latDestino as number) < -90 || (latDestino as number) > 90) ||
+    (lngDestino !== undefined && lngDestino !== null && (lngDestino as number) < -180 || (lngDestino as number) > 180)
+  ) {
+    return false;
+  }
+
+  // Validar tipos opcionales
+  if (b.observaciones !== undefined && typeof b.observaciones !== 'string') return false;
+  if (latOrigen !== undefined && latOrigen !== null && typeof latOrigen !== 'number') return false;
+  if (lngOrigen !== undefined && lngOrigen !== null && typeof lngOrigen !== 'number') return false;
+  if (latDestino !== undefined && latDestino !== null && typeof latDestino !== 'number') return false;
+  if (lngDestino !== undefined && lngDestino !== null && typeof lngDestino !== 'number') return false;
+
+  return true;
 }
 
 /**
@@ -96,21 +129,24 @@ async function encontrarDestinatarios(grupoId: string | null): Promise<Destinata
         delegado: todosDelegados[0] ?? null, // se conserva por compatibilidad
         todosTitulares,
         todosDelegados,
+        todosAdmins: [], // no se usa cuando hay grupo con aprobadores
       };
     }
   }
 
-  const admin = await prisma.usuario.findFirst({
+  // Fallback: notify all admins
+  const todosAdmins = await prisma.usuario.findMany({
     where: { rol: 'ADMIN' },
     orderBy: { createdAt: 'asc' },
     select: { id: true, nombre: true, email: true },
   });
-  const adminDest = admin ?? null;
+
   return {
-    aprobador: adminDest,
+    aprobador: null,
     delegado: null,
-    todosTitulares: adminDest ? [adminDest] : [],
+    todosTitulares: [],
     todosDelegados: [],
+    todosAdmins,
   };
 }
 
@@ -153,7 +189,8 @@ export async function POST(request: NextRequest) {
     // Titular y delegado (o admin si no hay grupo)
     const destinatarios = await encontrarDestinatarios(sesion.grupoId);
 
-    // Crear el ticket: el responsable queda como aprobadorId (titular o admin)
+    // Crear el ticket: aprobadorId empieza nulo
+    // (se quiere distinguir "asignado a un titular" de "quien lo resolvió")
     const ticket = await prisma.ticket.create({
       data: {
         creadorId: sesion.id,
@@ -168,12 +205,11 @@ export async function POST(request: NextRequest) {
         motivo: body.motivo.trim(),
         observaciones: body.observaciones?.trim() || null,
         estado: 'PENDIENTE',
-        aprobadorId: destinatarios.aprobador?.id ?? null,
+        // aprobadorId = null hasta que alguien lo resuelve
       },
       include: {
         transportista: { select: { nombre: true, mail: true } },
         creador: { select: { nombre: true, email: true } },
-        aprobador: { select: { nombre: true, email: true } },
       },
     });
 
@@ -181,30 +217,48 @@ export async function POST(request: NextRequest) {
     // Titular y delegado se envían de forma independiente: si uno falla,
     // el otro igual recibe su mail.
     let mailOk = true;
-    try {
-      const datosMail = {
-        id: ticket.id,
-        numero: ticket.numero,
-        estado: ticket.estado,
-        origen: ticket.origen,
-        destino: ticket.destino,
-        fechaHora: ticket.fechaHora,
-        motivo: ticket.motivo,
-        observaciones: ticket.observaciones,
-        empresa: { nombre: ticket.transportista.nombre, mail: ticket.transportista.mail },
-        usuario: { nombre: ticket.creador.nombre, email: ticket.creador.email },
-      };
+    const datosMail = {
+      id: ticket.id,
+      numero: ticket.numero,
+      estado: ticket.estado,
+      origen: ticket.origen,
+      destino: ticket.destino,
+      fechaHora: ticket.fechaHora,
+      motivo: ticket.motivo,
+      observaciones: ticket.observaciones,
+      empresa: { nombre: ticket.transportista.nombre, mail: ticket.transportista.mail },
+      usuario: { nombre: ticket.creador.nombre, email: ticket.creador.email },
+    };
 
-      const envios: Promise<boolean>[] = [];
-      // Notificar a todos los titulares del grupo (o admin si no hay grupo)
-      destinatarios.todosTitulares.forEach((titular) => {
-        envios.push(mailTicketCreado({ ...datosMail, aprobador: titular }));
-      });
-      // Notificar a todos los delegados (si existen y no fueron incluidos ya como titulares)
-      destinatarios.todosDelegados.forEach((delegado) => {
-        if (!destinatarios.todosTitulares.some((t) => t.id === delegado.id)) {
-          envios.push(mailTicketCreado({ ...datosMail, aprobador: delegado }));
-        }
+    // Determinar quiénes reciben el mail de creación:
+    // - Si hay grupo con titulares/delegados: notificar a todos los titulares y delegados
+    // - Si no hay grupo o no hay aprobadores: notificar a todos los ADMINs
+    // El ticket está PENDIENTE, así que el primer titular del grupo es quien lo resolverá,
+    // pero NOTIFICAMOS a todos los titulares y delegados del grupo.
+
+    // Si no hay DESTINATARIOS válidos, mailOk será false
+    const todosDestinatarios = [
+      ...destinatarios.todosTitulares,
+      ...destinatarios.todosDelegados,
+    ];
+
+    // Si no hay titulares ni delegados, el fallback es ADMINs
+    const notificaciones =
+      todosDestinatarios.length > 0
+        ? todosDestinatarios
+        : destinatarios.todosAdmins;
+
+    if (notificaciones.length === 0) {
+      mailOk = false;
+      console.warn(
+        `[tickets] No hay destinatarios para el ticket #${ticket.numero}. No hay titulares ni admins.`
+      );
+    } else {
+      const envios: Promise<boolean>[] = notificaciones.map((t) => {
+        return mailTicketCreado({
+          ...datosMail,
+          aprobador: t,
+        });
       });
 
       const resultados = await Promise.allSettled(envios);
@@ -217,12 +271,6 @@ export async function POST(request: NextRequest) {
         }
       });
       mailOk = resultados.every((r) => r.status === 'fulfilled' && r.value === true);
-    } catch (mailError) {
-      mailOk = false;
-      console.error(
-        `[tickets] No se pudo enviar el mail de creación del ticket #${ticket.numero}:`,
-        mailError
-      );
     }
 
     return NextResponse.json({ ...ticket, mailOk }, { status: 201 });

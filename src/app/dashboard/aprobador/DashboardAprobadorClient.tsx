@@ -203,6 +203,7 @@ export default function DashboardAprobadorClient({
     observaciones: '',
   });
   const [errors, setErrors] = useState<Partial<FormData>>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [mapMode, setMapMode] = useState<'origen' | 'destino' | null>(null);
 
   // Delegación
@@ -219,6 +220,13 @@ export default function DashboardAprobadorClient({
       return () => clearTimeout(t);
     }
   }, [exito]);
+
+  useEffect(() => {
+    if (formError) {
+      const t = setTimeout(() => setFormError(null), 5000);
+      return () => clearTimeout(t);
+    }
+  }, [formError]);
 
   const resolverTicket = async (
     ticket: TicketRevisar,
@@ -244,7 +252,7 @@ export default function DashboardAprobadorClient({
       setTicketsPendientes((p) => p.filter((t) => t.id !== ticket.id));
       return { ok: true, mailOk: data?.mailOk };
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Error al resolver el ticket');
+      setFormError(e instanceof Error ? e.message : 'Error al resolver el ticket');
       return { ok: false };
     } finally {
       setEnviando(false);
@@ -347,7 +355,7 @@ export default function DashboardAprobadorClient({
         observaciones: '',
       });
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Error al crear el ticket');
+      setFormError(e instanceof Error ? e.message : 'Error al crear el ticket');
     } finally {
       setIsSubmitting(false);
     }
@@ -385,7 +393,7 @@ export default function DashboardAprobadorClient({
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         if (res.status === 401 || res.status === 503) {
-          alert('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
+          setErrorDelegacion('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
           setGuardandoDelegacion(false);
           return;
         }
@@ -953,6 +961,11 @@ export default function DashboardAprobadorClient({
                           className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
                       </div>
+
+                      {formError && (
+                        <p className="rounded-lg bg-red-100 p-3 text-sm text-red-700">{formError}</p>
+                      )}
+
                       <div className="flex justify-end gap-3 border-t pt-4">
                         <button
                           type="button"

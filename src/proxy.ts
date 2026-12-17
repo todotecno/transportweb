@@ -53,7 +53,8 @@ export async function proxy(request: NextRequest) {
   if (
     pathname.startsWith('/dashboard/aprobador') ||
     pathname.startsWith('/dashboard/usuario') ||
-    pathname.startsWith('/dashboard/admin')
+    pathname.startsWith('/dashboard/admin') ||
+    pathname.startsWith('/dashboard/management')
   ) {
     let usuario: { rol: string } | null = null;
     try {

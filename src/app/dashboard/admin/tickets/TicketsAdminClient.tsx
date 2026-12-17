@@ -95,6 +95,7 @@ export default function TicketsAdminClient({
   const [form, setForm] = useState<FiltrosTickets>(filtros);
   const [exportandoExcel, setExportandoExcel] = useState(false);
   const [exitoExport, setExitoExport] = useState<string | null>(null);
+  const [errorExport, setErrorExport] = useState<string | null>(null);
   // Desplegable de exportación: "todos los tickets" o un mes elegido (por
   // fecha del viaje), pre-seleccionado en el mes actual.
   const [menuExportAbierto, setMenuExportAbierto] = useState(false);
@@ -106,6 +107,13 @@ export default function TicketsAdminClient({
       return () => clearTimeout(t);
     }
   }, [exitoExport]);
+
+  useEffect(() => {
+    if (errorExport) {
+      const t = setTimeout(() => setErrorExport(null), 5000);
+      return () => clearTimeout(t);
+    }
+  }, [errorExport]);
 
   // Descarga el .xlsx con el alcance elegido:
   // - sin mes: TODOS los tickets (sin filtros ni paginación);
@@ -120,7 +128,7 @@ export default function TicketsAdminClient({
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         if (res.status === 401 || res.status === 503) {
-          alert('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
+          setErrorExport('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
           return;
         }
         throw new Error(data?.message || `No se pudo exportar el Excel (HTTP ${res.status})`);
@@ -143,9 +151,12 @@ export default function TicketsAdminClient({
           : `Excel descargado: todos los tickets${totalExportados ? ` (${totalExportados})` : ''}.`
       );
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Error al exportar el Excel');
+      setErrorExport(e instanceof Error ? e.message : 'Error al exportar el Excel');
     } finally {
       setExportandoExcel(false);
+      if (errorExport) {
+        setTimeout(() => setErrorExport(null), 5000);
+      }
     }
   };
 
@@ -271,7 +282,10 @@ export default function TicketsAdminClient({
 
         {/* Exportar en Excel: todos los tickets, o un mes elegido (por fecha del viaje) */}
         <div className="mb-4 flex items-center justify-between gap-3">
-          <div>{exitoExport && <p className="text-sm text-green-700">{exitoExport}</p>}</div>
+          <div>
+            {errorExport && <p className="text-sm text-red-700">{errorExport}</p>}
+            {exitoExport && <p className="text-sm text-green-700">{exitoExport}</p>}
+          </div>
           <div className="relative">
             <button
               type="button"

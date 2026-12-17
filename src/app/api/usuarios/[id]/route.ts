@@ -148,12 +148,25 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         select: { id: true, nombre: true, email: true, rol: true, grupoId: true },
       });
 
-      if (rolFinal === 'NORMAL') {
-        // Filas donde el usuario es TITULAR: promover al delegado si es
-        // aprobador válido (APROBADOR o ADMIN) o borrar la fila.
+      if (rolFinal !== 'APROBADOR' && rolFinal !== 'ADMIN') {
+        // Un usuario sin facultad de aprobación (rol final NORMAL o ADMINISTRACION) no puede
+        // conservar filas de aprobador en grupos. Esto evita "aprobadores que no son
+        // aprobadores" y tickets huérfanos sin aprobador válido.
+        // Se limpia en la misma transacción que el cambio:
+        //  - si es el aprobador TITULAR y el grupo tiene un DELEGADO con
+        //    facultad de aprobación (APROBADOR o ADMIN), el delegado se promueve
+        //    a titular: el grupo conserva su aprobador efectivo y el delegado
+        //    sigue viendo/resolviendo los tickets del grupo.
+        //  - si es titular y no hay delegado válido, la fila se borra y los
+        //    tickets del grupo caen en la bandeja de un ADMIN.
+        //  - si solo es DELEGADO, se quita la referencia y la fila conserva al
+        //    titular, que sigue siendo aprobador válido.
+        
+        // Primero verificar si el delegado al que se quiere promover ya es titular
+        // en ese mismo grupo (violación de unique constraint)
         const filasTitular = await tx.grupoAprobador.findMany({
           where: { aprobadorId: id },
-          select: { id: true, delegadoId: true },
+          select: { id: true, grupoId: true, delegadoId: true },
         });
         for (const fila of filasTitular) {
           const delegado = fila.delegadoId
@@ -162,20 +175,36 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
                 select: { rol: true },
               })
             : null;
-          if (delegado && delegado.rol !== 'NORMAL') {
-            // El delegado hereda la titularidad: el grupo sigue con un
-            // aprobador efectivo y la delegación queda sin sentido.
-            await tx.grupoAprobador.update({
-              where: { id: fila.id },
-              data: { aprobadorId: fila.delegadoId as string, delegadoId: null },
+          // Solo promover si el delegado tiene rol APROBADOR o ADMIN
+          if (delegado && (delegado.rol === 'APROBADOR' || delegado.rol === 'ADMIN')) {
+            // Verificar que no exista ya una fila con este delegado como titular
+            // en el mismo grupo (para evitar unique constraint violation)
+            const filaExistente = await tx.grupoAprobador.findFirst({
+              where: {
+                grupoId: fila.grupoId,
+                aprobadorId: fila.delegadoId as string,
+              },
             });
+            if (filaExistente) {
+              // Ya existe un titular con ese ID: borrar la fila actual para
+              // evitar unique constraint violation. El titular existente mantiene
+              // el grupo y el delegado perderá acceso a tickets de este grupo.
+              await tx.grupoAprobador.delete({ where: { id: fila.id } });
+            } else {
+              // Promover al delegado a titular
+              await tx.grupoAprobador.update({
+                where: { id: fila.id },
+                data: { aprobadorId: fila.delegadoId as string, delegadoId: null },
+              });
+            }
           } else {
             // Sin delegación válida: los tickets del grupo caen en la
             // bandeja de un ADMIN.
             await tx.grupoAprobador.delete({ where: { id: fila.id } });
           }
         }
-        // Filas donde solo es DELEGADO: la fila conserva al titular.
+        // Filas donde solo es DELEGADO: se quita la referencia para evitar
+        // que un delegado sin rol APROBADOR/APROBADOR aparezca como titular.
         await tx.grupoAprobador.updateMany({
           where: { delegadoId: id, aprobadorId: { not: id } },
           data: { delegadoId: null },

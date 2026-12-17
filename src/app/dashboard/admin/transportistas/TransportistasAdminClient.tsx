@@ -119,9 +119,7 @@ export default function TransportistasAdminClient({
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         if (res.status === 401 || res.status === 503) {
-          alert(
-            'Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.'
-          );
+          setAviso('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
           setCreando(false);
           return;
         }
@@ -134,7 +132,7 @@ export default function TransportistasAdminClient({
       setForm(FORM_VACIO);
       setAviso(`Transportista ${nuevo.nombre} creada.`);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Error al crear el transportista');
+      setAviso(error instanceof Error ? error.message : 'Error al crear el transportista');
     } finally {
       setCreando(false);
     }
@@ -170,9 +168,7 @@ export default function TransportistasAdminClient({
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         if (res.status === 401 || res.status === 503) {
-          alert(
-            'Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.'
-          );
+          setAviso('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
           setGuardandoEdit(false);
           return;
         }
@@ -189,7 +185,7 @@ export default function TransportistasAdminClient({
       setAviso(`Transportista ${actualizado.nombre} actualizada.`);
       setEditando(null);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Error al actualizar el transportista');
+      setAviso(error instanceof Error ? error.message : 'Error al actualizar el transportista');
     } finally {
       setGuardandoEdit(false);
     }

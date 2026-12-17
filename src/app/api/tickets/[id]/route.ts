@@ -31,15 +31,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ message: 'No autenticado' }, { status: 401 });
     }
 
-    // Solo APROBADOR y ADMIN pueden resolver tickets (el dashboard admin
-    // incluye las funciones de aprobador)
-    if (sesion.rol !== 'APROBADOR' && sesion.rol !== 'ADMIN') {
-      return NextResponse.json(
-        { message: 'No tenés permiso para resolver tickets' },
-        { status: 403 }
-      );
-    }
-
     const { id } = await params;
     const ticketId = parseInt(id, 10);
     if (isNaN(ticketId)) {
@@ -57,6 +48,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     if (!ticket) {
       return NextResponse.json({ message: 'Ticket no encontrado' }, { status: 404 });
+    }
+
+    // Solo APROBADOR y ADMIN pueden resolver tickets (el dashboard admin
+    // incluye las funciones de aprobador)
+    if (sesion.rol !== 'APROBADOR' && sesion.rol !== 'ADMIN') {
+      return NextResponse.json(
+        { message: 'No tenés permiso para resolver tickets' },
+        { status: 403 }
+      );
     }
 
     // Solo se pueden resolver tickets pendientes. Es 409 (conflicto de

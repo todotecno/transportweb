@@ -59,6 +59,7 @@ export default function DashboardUsuarioClient({
     observaciones: '',
   });
   const [errors, setErrors] = useState<Partial<FormData>>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [mapMode, setMapMode] = useState<'origen' | 'destino' | null>(null);
 
   const handleChange = (
@@ -142,7 +143,7 @@ export default function DashboardUsuarioClient({
         observaciones: '',
       });
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Error al crear el ticket');
+      setFormError(error instanceof Error ? error.message : 'Error al crear el ticket');
     } finally {
       setIsSubmitting(false);
     }
@@ -474,6 +475,10 @@ export default function DashboardUsuarioClient({
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
+
+                {formError && (
+                  <p className="rounded-lg bg-red-100 p-3 text-sm text-red-700">{formError}</p>
+                )}
 
                 {/* Botones */}
                 <div className="flex justify-end gap-3 border-t pt-4">

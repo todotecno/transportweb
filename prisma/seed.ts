@@ -13,8 +13,16 @@ const prisma = new PrismaClient();
  *
  * Nota: el sistema de acceso final es SSO (Google/Microsoft, ver Idea.txt).
  * No hay contraseñas: el login de desarrollo usa cookies de sesión firmadas.
+ *
+ * PRODUCCIÓN: este seed NO debe ejecutarse en producción.
  */
 async function main() {
+  // Guard: NO ejecutar seed en producción
+  if (process.env.NODE_ENV === 'production') {
+    console.warn('⚠️  El seed está deshabilitado en producción. Abortando.');
+    return;
+  }
+
   // Clean existing data
   await prisma.ticket.deleteMany();
   await prisma.grupoAprobador.deleteMany();
