@@ -27,6 +27,7 @@ interface Destinatarios {
   aprobador: Destinatario | null;
   delegado: Destinatario | null;
   todosTitulares: Destinatario[];
+  todosDelegados: Destinatario[];
 }
 
 function validarTicket(body: unknown): body is CreateTicketBody {
@@ -88,12 +89,13 @@ async function encontrarDestinatarios(grupoId: string | null): Promise<Destinata
           mapDelegados.set(g.delegado.id, g.delegado);
         }
       });
-      const delegadoUnico = mapDelegados.size > 0 ? Array.from(mapDelegados.values())[0] : null;
+      const todosDelegados = Array.from(mapDelegados.values());
 
       return {
         aprobador: aprobadorPrincipal,
-        delegado: delegadoUnico,
+        delegado: todosDelegados[0] ?? null, // se conserva por compatibilidad
         todosTitulares,
+        todosDelegados,
       };
     }
   }
@@ -108,6 +110,7 @@ async function encontrarDestinatarios(grupoId: string | null): Promise<Destinata
     aprobador: adminDest,
     delegado: null,
     todosTitulares: adminDest ? [adminDest] : [],
+    todosDelegados: [],
   };
 }
 
@@ -197,13 +200,12 @@ export async function POST(request: NextRequest) {
       destinatarios.todosTitulares.forEach((titular) => {
         envios.push(mailTicketCreado({ ...datosMail, aprobador: titular }));
       });
-      // Notificar al delegado (si existe y no fue incluido ya como titular)
-      if (
-        destinatarios.delegado &&
-        !destinatarios.todosTitulares.some((t) => t.id === destinatarios.delegado?.id)
-      ) {
-        envios.push(mailTicketCreado({ ...datosMail, aprobador: destinatarios.delegado }));
-      }
+      // Notificar a todos los delegados (si existen y no fueron incluidos ya como titulares)
+      destinatarios.todosDelegados.forEach((delegado) => {
+        if (!destinatarios.todosTitulares.some((t) => t.id === delegado.id)) {
+          envios.push(mailTicketCreado({ ...datosMail, aprobador: delegado }));
+        }
+      });
 
       const resultados = await Promise.allSettled(envios);
       resultados.forEach((r) => {
