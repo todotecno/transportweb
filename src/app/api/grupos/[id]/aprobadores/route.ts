@@ -338,10 +338,27 @@ export async function PATCH(
       }
     }
 
-    // Actualizar
+    // Preparar datos de actualización
     const data: { aprobadorId?: string; delegadoId?: string | null } = {};
     if (nuevoAprobadorId !== undefined) data.aprobadorId = nuevoAprobadorId;
-    if (delegadoId !== undefined) data.delegadoId = delegadoId;
+
+    // Manejar delegadoId
+    if (delegadoId !== undefined) {
+      // Se proporcionó explícitamente: usar el valor indicado (null = quitar delegación)
+      data.delegadoId = delegadoId;
+    } else if (fila.delegadoId) {
+      // No se proporcionó, pero hay un delegado existente: verificar si aún es válido
+      const delegadoActual = await prisma.usuario.findUnique({
+        where: { id: fila.delegadoId },
+        select: { rol: true },
+      });
+      if (!delegadoActual || !ROLES_CON_FACULTAD.includes(delegadoActual.rol)) {
+        // El delegado ya no tiene rol válido, limpiar automáticamente
+        data.delegadoId = null;
+      }
+      // Si el delegado sigue siendo válido, no cambiamos nada
+    }
+    // Si delegadoId == undefined y no hay delegado existente, no cambiamos nada
 
     const actualizado = await prisma.grupoAprobador.update({
       where: { id: idFila },

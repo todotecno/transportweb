@@ -69,8 +69,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     // El aprobador solo puede resolver tickets de usuarios cuyo grupo
-    // lo tenga (a él o a su delegado) como aprobador
-    if (sesion.rol !== 'ADMIN' && ticket.aprobadorId !== sesion.id) {
+    // lo tenga (a él o a su delegado) como aprobador.
+    // ADMIN tiene acceso a todos los tickets.
+    if (sesion.rol !== 'ADMIN') {
       const grupoCreador = ticket.creador.grupoId;
       const acceso = grupoCreador
         ? await prisma.grupoAprobador.findFirst({

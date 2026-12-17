@@ -108,7 +108,7 @@ export async function PATCH(
       data: { delegadoId },
       include: {
         aprobador: { select: { id: true, nombre: true, email: true } },
-        delegado: { select: { id: true, nombre: true, email: true } },
+        delegado: { select: { id: true, nombre: true, email: true, rol: true } },
         grupo: { select: { id: true, nombre: true } },
       },
     });

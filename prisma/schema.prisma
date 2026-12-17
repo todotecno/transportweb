@@ -56,9 +56,9 @@ model GrupoAprobador {
   grupoId     String
   grupo       Grupo    @relation(fields: [grupoId], references: [id])
   aprobadorId String
-  aprobador   Usuario  @relation("AprobadorGrupo", fields: [aprobadorId], references: [id])
+  aprobador   Usuario  @relation("AprobadorGrupo", fields: [aprobadorId], references: [id], onDelete: SetNull)
   delegadoId  String?
-  delegado    Usuario? @relation("DelegadoGrupo", fields: [delegadoId], references: [id])
+  delegado    Usuario? @relation("DelegadoGrupo", fields: [delegadoId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

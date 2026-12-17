@@ -1005,7 +1005,8 @@ export default function DashboardAprobadorClient({
             <h2 className="mb-6 text-2xl font-bold text-gray-900">Delegar mis grupos</h2>
             <p className="mb-6 text-sm text-gray-600">
               Seleccioná un delegado para cada grupo donde sos aprobador titular. Mientras haya un delegado activo,
-              los tickets de ese grupo aparecerán también en el dashboard del delegado.
+              los tickets de ese grupo aparecerán también en el dashboard del delegado, y el mail de notificación
+              de "ticket creado" se enviará a ambos.
             </p>
             <div className="space-y-4">
               {misGruposConDelegado.map((grupo) => (
