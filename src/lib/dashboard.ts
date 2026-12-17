@@ -71,14 +71,23 @@ export async function getTransportistas() {
 }
 
 /**
- * Rango del mes actual: primer día 00:00:00.000 a último día 23:59:59.999.
- * Lo usa el resumen mensual del dashboard admin para contar tickets ACEPTADO.
+ * Rango de un mes específico (hora local): primer día 00:00:00.000 a
+ * último día 23:59:59.999. `mes` va de 1 a 12.
+ */
+export function getRangoMes(anio: number, mes: number) {
+  const inicioMes = new Date(anio, mes - 1, 1, 0, 0, 0, 0);
+  // Día 0 del mes siguiente = último día del mes; se cubre hasta 23:59:59.999
+  const finMes = new Date(anio, mes, 0, 23, 59, 59, 999);
+  return { inicioMes, finMes };
+}
+
+/**
+ * Rango del mes actual (hora local). Lo usa el resumen mensual del
+ * dashboard admin para contar tickets ACEPTADO por fecha de creación.
  */
 export function getRangoMesActual() {
   const ahora = new Date();
-  const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1, 0, 0, 0, 0);
-  // Día 0 del mes siguiente = último día del mes actual; se cubre hasta 23:59:59.999
-  const finMes = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0, 23, 59, 59, 999);
+  const { inicioMes, finMes } = getRangoMes(ahora.getFullYear(), ahora.getMonth() + 1);
   const etiquetaMes = ahora.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
   return { inicioMes, finMes, etiquetaMes };
 }

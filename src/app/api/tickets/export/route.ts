@@ -1,14 +1,20 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
+import type { Prisma } from '@prisma/client';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
+import { getRangoMes } from '@/lib/dashboard';
 import { SELECT_LISTADO } from '@/lib/ticketsFiltros';
 
 /**
- * Exporta en Excel (.xlsx) TODOS los tickets, sin filtros ni paginación
- * (los filtros de la página `/dashboard/admin/tickets` no se aplican).
+ * Exporta en Excel (.xlsx) tickets, con alcance elegido por el admin:
+ * - Sin parámetros: TODOS los tickets (todo el historial), sin filtros.
+ * - `mes=YYYY-MM`: solo los tickets cuyo viaje (`fechaHora`) cae en ese mes
+ *   (fecha del viaje, no la de creación del ticket).
  * Requiere rol ADMIN.
  */
+
+const RE_MES = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 function pad2(n: number): string {
   return n.toString().padStart(2, '0');
@@ -18,7 +24,7 @@ function formatFechaHoraExcel(d: Date): string {
   return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const sesion = await getSesionActual();
     if (!sesion) {
@@ -31,7 +37,23 @@ export async function GET() {
       );
     }
 
+    // mes=YYYY-MM (opcional): filtra por la fecha del viaje (fechaHora)
+    const mesParam = request.nextUrl.searchParams.get('mes');
+    let where: Prisma.TicketWhereInput | undefined;
+    if (mesParam) {
+      const m = mesParam.match(RE_MES);
+      if (!m) {
+        return NextResponse.json(
+          { message: 'Parámetro mes inválido: use el formato YYYY-MM' },
+          { status: 400 }
+        );
+      }
+      const { inicioMes, finMes } = getRangoMes(Number(m[1]), Number(m[2]));
+      where = { fechaHora: { gte: inicioMes, lte: finMes } };
+    }
+
     const tickets = await prisma.ticket.findMany({
+      ...(where ? { where } : {}),
       select: SELECT_LISTADO,
       orderBy: { createdAt: 'desc' },
     });
@@ -40,7 +62,8 @@ export async function GET() {
     workbook.creator = 'TransportWeb';
     workbook.created = new Date();
 
-    // Mismas columnas que la tabla, más el motivo de rechazo.
+    // Dos fechas: "Creado" (fecha de solicitud del ticket) y "Fecha / Hora"
+    // (fecha del viaje) — mismas columnas que la tabla del admin.
     const hoja = workbook.addWorksheet('Tickets', {
       views: [{ showGridLines: false }],
     });
@@ -50,6 +73,7 @@ export async function GET() {
       { header: 'Usuario', key: 'usuario', width: 32 },
       { header: 'Origen', key: 'origen', width: 35 },
       { header: 'Destino', key: 'destino', width: 35 },
+      { header: 'Creado', key: 'creado', width: 18 },
       { header: 'Fecha / Hora', key: 'fechaHora', width: 18 },
       { header: 'Empresa', key: 'empresa', width: 28 },
       { header: 'Aprobador', key: 'aprobador', width: 28 },
@@ -69,6 +93,7 @@ export async function GET() {
         usuario: `${t.creador.nombre} (${t.creador.email})`,
         origen: t.origen,
         destino: t.destino,
+        creado: formatFechaHoraExcel(new Date(t.createdAt)),
         fechaHora: formatFechaHoraExcel(new Date(t.fechaHora)),
         empresa: t.transportista.nombre,
         aprobador: t.aprobador ? t.aprobador.nombre : '—',
@@ -79,7 +104,9 @@ export async function GET() {
 
     const buffer = await workbook.xlsx.writeBuffer();
     const ahora = new Date();
-    const nombreArchivo = `tickets-${ahora.getFullYear()}-${pad2(ahora.getMonth() + 1)}-${pad2(ahora.getDate())}_${pad2(ahora.getHours())}-${pad2(ahora.getMinutes())}.xlsx`;
+    const nombreArchivo = mesParam
+      ? `tickets-mes-${mesParam}.xlsx`
+      : `tickets-${ahora.getFullYear()}-${pad2(ahora.getMonth() + 1)}-${pad2(ahora.getDate())}_${pad2(ahora.getHours())}-${pad2(ahora.getMinutes())}.xlsx`;
 
     return new NextResponse(buffer as unknown as BodyInit, {
       headers: {

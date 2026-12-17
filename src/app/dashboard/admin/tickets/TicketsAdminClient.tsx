@@ -67,6 +67,18 @@ function construirUrl(filtros: FiltrosTickets, page?: number) {
   return qs ? `/dashboard/admin/tickets?${qs}` : '/dashboard/admin/tickets';
 }
 
+/** Mes actual en formato YYYY-MM, para pre-seleccionar el selector del export */
+function mesActualLocal(): string {
+  const a = new Date();
+  return `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Etiqueta legible de un mes YYYY-MM ("diciembre de 2026"), para el mensaje de éxito */
+function mesEtiqueta(mes: string): string {
+  const [anio, m] = mes.split('-');
+  return new Date(`${anio}-${m}-01`).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+}
+
 export default function TicketsAdminClient({
   tickets,
   total,
@@ -83,6 +95,10 @@ export default function TicketsAdminClient({
   const [form, setForm] = useState<FiltrosTickets>(filtros);
   const [exportandoExcel, setExportandoExcel] = useState(false);
   const [exitoExport, setExitoExport] = useState<string | null>(null);
+  // Desplegable de exportación: "todos los tickets" o un mes elegido (por
+  // fecha del viaje), pre-seleccionado en el mes actual.
+  const [menuExportAbierto, setMenuExportAbierto] = useState(false);
+  const [mesExport, setMesExport] = useState(mesActualLocal);
 
   useEffect(() => {
     if (exitoExport) {
@@ -91,14 +107,16 @@ export default function TicketsAdminClient({
     }
   }, [exitoExport]);
 
-  // Descarga el .xlsx con TODOS los tickets: los filtros de la página no se
-  // aplican (ni tampoco la paginación); el total exportado lo avisa el
-  // servidor vía X-Export-Total.
-  const exportarExcel = async () => {
+  // Descarga el .xlsx con el alcance elegido:
+  // - sin mes: TODOS los tickets (sin filtros ni paginación);
+  // - con mes: solo los tickets cuyo viaje (fechaHora) cae en ese mes.
+  // El total exportado lo avisa el servidor vía X-Export-Total.
+  const exportarExcel = async (mes?: string) => {
     setExportandoExcel(true);
     setExitoExport(null);
     try {
-      const res = await fetch('/api/tickets/export', { credentials: 'include' });
+      const qs = mes ? `?mes=${encodeURIComponent(mes)}` : '';
+      const res = await fetch(`/api/tickets/export${qs}`, { credentials: 'include' });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         if (res.status === 401 || res.status === 503) {
@@ -119,7 +137,11 @@ export default function TicketsAdminClient({
       enlace.remove();
       URL.revokeObjectURL(url);
       const totalExportados = res.headers.get('X-Export-Total');
-      setExitoExport(`Excel descargado: todos los tickets${totalExportados ? ` (${totalExportados})` : ''}.`);
+      setExitoExport(
+        mes
+          ? `Excel descargado: tickets de ${mesEtiqueta(mes)} (por fecha del viaje)${totalExportados ? ` (${totalExportados})` : ''}.`
+          : `Excel descargado: todos los tickets${totalExportados ? ` (${totalExportados})` : ''}.`
+      );
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Error al exportar el Excel');
     } finally {
@@ -247,21 +269,70 @@ export default function TicketsAdminClient({
           </div>
         </form>
 
-        {/* Exportar todos los tickets */}
+        {/* Exportar en Excel: todos los tickets, o un mes elegido (por fecha del viaje) */}
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>{exitoExport && <p className="text-sm text-green-700">{exitoExport}</p>}</div>
-          <button
-            type="button"
-            onClick={exportarExcel}
-            disabled={exportandoExcel}
-            title="Descarga todos los tickets en formato .xlsx (ignora los filtros activos)"
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
-            </svg>
-            {exportandoExcel ? 'Exportando...' : 'Exportar en Excel'}
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuExportAbierto((p) => !p)}
+              disabled={exportandoExcel}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+              </svg>
+              {exportandoExcel ? 'Exportando...' : 'Exportar en Excel'}
+              <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            {menuExportAbierto && !exportandoExcel && (
+              <>
+                {/* Cerrar al hacer clic afuera */}
+                <div className="fixed inset-0 z-10" onClick={() => setMenuExportAbierto(false)} />
+                <div className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-4 shadow-lg">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Alcance del export</p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuExportAbierto(false);
+                      void exportarExcel();
+                    }}
+                    className="mt-2 w-full rounded-lg bg-gray-100 px-3 py-2 text-left text-sm font-medium text-gray-800 hover:bg-gray-200"
+                  >
+                    Todos los tickets (todo el historial)
+                  </button>
+
+                  <div className="mt-4">
+                    <label htmlFor="export-mes" className="block text-xs font-medium uppercase tracking-wide text-gray-500">
+                      Mes de los tickets (por fecha del viaje)
+                    </label>
+                    <input
+                      id="export-mes"
+                      type="month"
+                      value={mesExport}
+                      onChange={(e) => setMesExport(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={!mesExport}
+                      onClick={() => {
+                        setMenuExportAbierto(false);
+                        void exportarExcel(mesExport);
+                      }}
+                      className="mt-2 w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Exportar ese mes
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Tabla paginada */}
@@ -284,6 +355,7 @@ export default function TicketsAdminClient({
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">N° Ticket</th>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Usuario</th>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Trayecto</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Creado</th>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Fecha / Hora</th>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Empresa</th>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Aprobador</th>
@@ -306,7 +378,12 @@ export default function TicketsAdminClient({
                         <td className="max-w-xs truncate px-6 py-4 text-sm text-gray-600">
                           {formatTrayecto(t.origen, t.destino)}
                         </td>
-                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">{formatFecha(t.fechaHora)}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600" title="Fecha de creación del ticket">
+                          {formatFecha(t.createdAt)}
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600" title="Fecha del viaje">
+                          {formatFecha(t.fechaHora)}
+                        </td>
                         <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">{t.transportista.nombre}</td>
                         <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">{t.aprobador?.nombre ?? '—'}</td>
                         <td className="px-6 py-4">
