@@ -155,6 +155,8 @@ export async function DELETE(
     const { id } = await params;
 
     // Usar transacción para evitar race condition: contar y borrar atómicamente
+    // Además, capturamos P2003 (FK violation) por si un ticket se inserta
+    // entre el conteo y el delete (READ COMMITTED no previene phantom reads).
     const resultado = await prisma.$transaction(async (tx) => {
       const transportista = await tx.transportista.findUnique({ where: { id } });
       if (!transportista) {
@@ -190,6 +192,16 @@ export async function DELETE(
       return NextResponse.json(
         { message: 'Base de datos no disponible', error: 'db' },
         { status: 503 }
+      );
+    }
+    // P2003: foreign key constraint violation (ticket insertado entre conteo y delete)
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      return NextResponse.json(
+        {
+          message:
+            'No se puede eliminar: se ha creado un ticket para este transportista mientras se procesaba la eliminación. Reintente.',
+        },
+        { status: 409 }
       );
     }
     console.error('Error al eliminar transportista:', error);

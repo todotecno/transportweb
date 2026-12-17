@@ -1,12 +1,12 @@
 # TransportWeb — Sistema de Gestión de Tickets de Transporte
 
-Aplicación web full-stack (Next.js 15 + Prisma + PostgreSQL) para la gestión de solicitudes de viajes corporativos, con control de acceso basado en roles (RBAC) y dashboards diferenciados por perfil de usuario.
+Aplicación web full-stack (Next.js 16.5 + Prisma 5 + PostgreSQL) para la gestión de solicitudes de viajes corporativos, con control de acceso basado en roles (RBAC) y dashboards diferenciados por perfil de usuario.
 
 ---
 
 ## 🎯 Propósito
 
-Permitir a empleados solicitar viajes, a aprobadores validarlos, a administradores gestionar la operación completa y a **Administración** auditar transportistas y exportar reportes mensuales a Excel.
+Permitir a empleados solicitar viajes, a aprobadores validarlos, a administradores gestionar la operación completa y a **Administración** gestionar el catálogo de transportistas y exportar reportes mensuales a Excel.
 
 ---
 
@@ -17,9 +17,9 @@ Permitir a empleados solicitar viajes, a aprobadores validarlos, a administrador
 | **NORMAL** | `/dashboard/usuario` | Crear tickets, ver sus propios tickets, editar solo si `PENDIENTE` |
 | **APROBADOR** | `/dashboard/aprobador` | Ver tickets de su grupo, aprobar/denegar con observaciones |
 | **ADMIN** | `/dashboard/admin` | Gestión total: tickets, usuarios, grupos, transportistas, estadísticas |
-| **ADMINISTRACION** | `/dashboard/management` | **Solo lectura operativa**: ABM Transportistas + Tickets del mes con exportación a Excel |
+| **ADMINISTRACION** | `/dashboard/management` | **ABM completo de transportistas** (crear, editar, eliminar) + Tickets del mes con exportación a Excel |
 
-> **Regla de aislamiento**: ADMINISTRACION **no** accede a `/dashboard/admin`, `/dashboard/aprobador` ni `/dashboard/usuario`. El middleware (`proxy.ts`) fuerza redirección a `/dashboard/management`.
+> **Regla de aislamiento**: ADMINISTRACION **no puede acceder** a `/dashboard/admin`, `/dashboard/aprobador` ni `/dashboard/usuario`. El middleware (`proxy.ts`) redirige automáticamente a `/dashboard/management` si intenta entrar a otras áreas.
 
 ---
 
@@ -27,8 +27,8 @@ Permitir a empleados solicitar viajes, a aprobadores validarlos, a administrador
 
 | Capa | Tecnología |
 |------|------------|
-| Framework | Next.js 15 (App Router, Turbopack) |
-| ORM | Prisma 6 + PostgreSQL |
+| Framework | Next.js 16.5 (App Router, Turbopack) |
+| ORM | Prisma 5 + PostgreSQL |
 | Auth | Sesión server-side con cookie `HttpOnly` (`dev-login` para desarrollo) |
 | UI | Tailwind CSS + React Server Components / Client Components |
 | Exportación | `exceljs` (streaming `.xlsx`) |
@@ -80,8 +80,8 @@ src/
 cp .env.example .env   # DATABASE_URL, etc.
 
 # 2. Base de datos
-npx prisma db push     # Aplica schema
-npx ts-node prisma/seed.ts  # Carga usuarios de prueba
+npx prisma migrate dev  # Aplica migraciones con historial
+npm run db:seed         # Carga usuarios de prueba (idempotente)
 
 # 3. Dev server
 npm run dev            # http://localhost:3000
@@ -90,11 +90,16 @@ npm run dev            # http://localhost:3000
 # Ir a /dev-login → elegir rol → entrar al dashboard correspondiente
 ```
 
+> **Nota**: Usa `prisma migrate` (no `db push`) para mantener el historial de migraciones. El seed usa `upsert` y es seguro re-ejecutarlo.
+
 **Usuarios de prueba (seed):**
-- `normal@example.com` — NORMAL
-- `aprobador@example.com` — APROBADOR (grupo "Grupo A")
+- `user1@example.com` — NORMAL (grupo "Grupo de Prueba")
+- `user2@example.com` — NORMAL (grupo "Grupo de Prueba")
+- `user3@example.com` — NORMAL (sin grupo → tickets a bandeja ADMIN)
+- `aprobador@example.com` — APROBADOR (titular del grupo)
+- `aprobador2@example.com` — APROBADOR (delegado del grupo)
 - `admin@example.com` — ADMIN
-- `administracion@example.com` — **ADMINISTRACION** 👈 nuevo
+- `administracion@example.com` — **ADMINISTRACION**
 
 ---
 
@@ -113,4 +118,4 @@ npx prisma migrate dev  # Migraciones con historial
 
 ## 📄 Licencia
 
-Uso interno — Transporte & Logística S.A.
+Uso interno — [Nombre de la organización]

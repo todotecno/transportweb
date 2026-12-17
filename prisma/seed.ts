@@ -22,14 +22,18 @@ async function main() {
   await prisma.usuario.deleteMany();
   await prisma.grupo.deleteMany();
 
-  // Create Group
-  const grupo = await prisma.grupo.create({
-    data: { nombre: 'Grupo de Prueba' },
+  // Create Group (upsert para re-ejecución)
+  const grupo = await prisma.grupo.upsert({
+    where: { id: 'seed-grupo-prueba' },
+    update: { nombre: 'Grupo de Prueba' },
+    create: { id: 'seed-grupo-prueba', nombre: 'Grupo de Prueba' },
   });
 
-  // Create Admin
-  await prisma.usuario.create({
-    data: {
+  // Create Admin (upsert para re-ejecución)
+  await prisma.usuario.upsert({
+    where: { email: 'admin@example.com' },
+    update: { nombre: 'Administrador', rol: 'ADMIN', grupoId: null },
+    create: {
       email: 'admin@example.com',
       nombre: 'Administrador',
       rol: 'ADMIN',
@@ -47,35 +51,43 @@ async function main() {
     },
   });
 
-  // Create Approvers (titular y delegado del grupo)
-  const aprobador = await prisma.usuario.create({
-    data: {
+  // Create Approvers (titular y delegado del grupo) - upsert para re-ejecución
+  const aprobador = await prisma.usuario.upsert({
+    where: { email: 'aprobador@example.com' },
+    update: { nombre: 'Aprobador', rol: 'APROBADOR', grupoId: null },
+    create: {
       email: 'aprobador@example.com',
       nombre: 'Aprobador',
       rol: 'APROBADOR',
     },
   });
 
-  const aprobadorDelegado = await prisma.usuario.create({
-    data: {
+  const aprobadorDelegado = await prisma.usuario.upsert({
+    where: { email: 'aprobador2@example.com' },
+    update: { nombre: 'Aprobador 2 (delegado)', rol: 'APROBADOR', grupoId: null },
+    create: {
       email: 'aprobador2@example.com',
       nombre: 'Aprobador 2 (delegado)',
       rol: 'APROBADOR',
     },
   });
 
-  // Assign Approver to Group (con delegado)
-  await prisma.grupoAprobador.create({
-    data: {
+  // Assign Approver to Group (con delegado) - upsert
+  await prisma.grupoAprobador.upsert({
+    where: { grupoId_aprobadorId: { grupoId: grupo.id, aprobadorId: aprobador.id } },
+    update: { delegadoId: aprobadorDelegado.id },
+    create: {
       grupoId: grupo.id,
       aprobadorId: aprobador.id,
       delegadoId: aprobadorDelegado.id,
     },
   });
 
-  // Create Normal Users (con grupo)
-  await prisma.usuario.create({
-    data: {
+  // Create Normal Users (con grupo) - upsert
+  await prisma.usuario.upsert({
+    where: { email: 'user1@example.com' },
+    update: { nombre: 'Usuario 1', rol: 'NORMAL', grupoId: grupo.id },
+    create: {
       email: 'user1@example.com',
       nombre: 'Usuario 1',
       rol: 'NORMAL',
@@ -83,8 +95,10 @@ async function main() {
     },
   });
 
-  await prisma.usuario.create({
-    data: {
+  await prisma.usuario.upsert({
+    where: { email: 'user2@example.com' },
+    update: { nombre: 'Usuario 2', rol: 'NORMAL', grupoId: grupo.id },
+    create: {
       email: 'user2@example.com',
       nombre: 'Usuario 2',
       rol: 'NORMAL',
@@ -92,18 +106,22 @@ async function main() {
     },
   });
 
-  // Create Normal User SIN grupo: sus tickets caen en la bandeja de un ADMIN
-  await prisma.usuario.create({
-    data: {
+  // Create Normal User SIN grupo: sus tickets caen en la bandeja de un ADMIN - upsert
+  await prisma.usuario.upsert({
+    where: { email: 'user3@example.com' },
+    update: { nombre: 'Usuario 3 (sin grupo)', rol: 'NORMAL', grupoId: null },
+    create: {
       email: 'user3@example.com',
       nombre: 'Usuario 3 (sin grupo)',
       rol: 'NORMAL',
     },
   });
 
-  // Create Transportista
-  await prisma.transportista.create({
-    data: {
+  // Create Transportista - upsert
+  await prisma.transportista.upsert({
+    where: { mail: 'info@express.com' },
+    update: { nombre: 'Transportes Express', contactoMail: 'soporte@express.com', contactoTel: '123456789' },
+    create: {
       nombre: 'Transportes Express',
       mail: 'info@express.com',
       contactoMail: 'soporte@express.com',
