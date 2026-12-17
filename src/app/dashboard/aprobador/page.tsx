@@ -1,8 +1,24 @@
 import { getSesionActual } from '@/lib/auth';
-import { getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario } from '@/lib/dashboard';
-import { esErrorDBNoDisponible } from '@/lib/prisma';
+import { getTicketsPendientesRevisar, getTransportistas, getTicketsUsuario, getUsuariosConFacultadAprobacion, getUsuariosAdmin, getGrupos } from '@/lib/dashboard';
+import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
-import DashboardAprobadorClient from './DashboardAprobadorClient';
+import DashboardAprobadorClient, { GrupoConDelegado, UsuarioConFacultad } from './DashboardAprobadorClient';
+import { Rol } from '@prisma/client';
+
+type RolAprobacion = Exclude<Rol, 'NORMAL' | 'ADMINISTRACION'>;
+
+export interface GrupoAdmin {
+  id: string;
+  nombre: string;
+}
+
+export interface UsuarioAdmin {
+  id: string;
+  nombre: string;
+  email: string;
+  rol: Rol;
+  grupoId: string | null;
+}
 
 export default async function DashboardAprobadorPage() {
   let sesion: Awaited<ReturnType<typeof getSesionActual>>;
@@ -29,13 +45,91 @@ export default async function DashboardAprobadorPage() {
   let pendientes: Awaited<ReturnType<typeof getTicketsPendientesRevisar>> = [];
   let transportistas: Awaited<ReturnType<typeof getTransportistas>> = [];
   let ticketsPropios: Awaited<ReturnType<typeof getTicketsUsuario>> = [];
+  let misGruposConDelegado: GrupoConDelegado[] = [];
+  let usuariosConFacultad: UsuarioConFacultad[] = [];
+  let grupos: GrupoAdmin[] = [];
+  let usuarios: UsuarioAdmin[] = [];
+  let totalAceptadosMes: number = 0;
+  let etiquetaMes: string = '';
+  let verTodosTicketsUrl: string | undefined;
+
+  // Helper to compute monthly summary (extracted from admin page.tsx)
+  async function getResumenMes() {
+    const now = new Date();
+    const inicioMes = new Date(now.getFullYear(), now.getMonth(), 1);
+    const finMes = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const etiquetaMes = `${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()}`;
+    
+    const totalAceptadosMes = await prisma.ticket.count({
+      where: {
+        estado: 'ACEPTADO',
+        fechaHora: { gte: inicioMes, lte: finMes },
+      },
+    });
+    
+    return { totalAceptadosMes, etiquetaMes };
+  }
 
   try {
-    [pendientes, transportistas, ticketsPropios] = await Promise.all([
-      getTicketsPendientesRevisar(sesion.id, sesion.rol),
-      getTransportistas(),
-      getTicketsUsuario(sesion.id),
-    ]);
+    // Para APROBADOR: traer sus grupos como titular con delegado actual
+    // Para ADMIN: no necesita delegación (tiene panel completo en /dashboard/admin)
+    if (sesion.rol === 'APROBADOR') {
+      const [pendientesRes, transportistasRes, ticketsPropiosRes, gruposRes, usuariosRes] = await Promise.all([
+        getTicketsPendientesRevisar(sesion.id, sesion.rol),
+        getTransportistas(),
+        getTicketsUsuario(sesion.id),
+        prisma.grupoAprobador.findMany({
+          where: { aprobadorId: sesion.id },
+          include: {
+            grupo: { select: { id: true, nombre: true } },
+            delegado: { select: { id: true, nombre: true, email: true, rol: true } },
+          },
+          orderBy: { grupo: { nombre: 'asc' } },
+        }),
+        getUsuariosConFacultadAprobacion(),
+      ]);
+      pendientes = pendientesRes;
+      transportistas = transportistasRes;
+      ticketsPropios = ticketsPropiosRes;
+      misGruposConDelegado = gruposRes.map((g) => ({
+        id: g.grupo.id,
+        nombre: g.grupo.nombre,
+        delegado: g.delegado
+          ? { id: g.delegado.id, nombre: g.delegado.nombre, email: g.delegado.email, rol: g.delegado.rol as RolAprobacion }
+          : null,
+      }));
+      usuariosConFacultad = usuariosRes;
+    } else {
+      // ADMIN: cargar datos para el panel admin completo
+      const [
+        pendientesRes,
+        transportistasRes,
+        ticketsPropiosRes,
+        resumen,
+        usuariosRes,
+        gruposRes,
+        usuariosFacultadRes,
+      ] = await Promise.all([
+        getTicketsPendientesRevisar(sesion.id, 'ADMIN'),
+        getTransportistas(),
+        getTicketsUsuario(sesion.id),
+        getResumenMes(),
+        getUsuariosAdmin(),
+        getGrupos(),
+        getUsuariosConFacultadAprobacion(),
+      ]);
+      pendientes = pendientesRes;
+      transportistas = transportistasRes;
+      ticketsPropios = ticketsPropiosRes;
+      totalAceptadosMes = resumen.totalAceptadosMes;
+      etiquetaMes = resumen.etiquetaMes;
+      usuarios = usuariosRes;
+      grupos = gruposRes;
+      usuariosConFacultad = usuariosFacultadRes;
+      
+      // Set default verTodosTicketsUrl for admins
+      verTodosTicketsUrl = '/dashboard/admin/tickets?estado=ACEPTADO';
+    }
   } catch (error) {
     // DB no disponible: redirigir al login con aviso
     if (esErrorDBNoDisponible(error)) {
@@ -51,6 +145,15 @@ export default async function DashboardAprobadorPage() {
       initialTicketsPropios={ticketsPropios}
       usuarioNombre={sesion.nombre}
       usuarioRol={sesion.rol}
+      tituloPanel={sesion.rol === 'ADMIN' ? 'Panel de Administración' : undefined}
+      totalAceptadosMes={sesion.rol === 'ADMIN' ? totalAceptadosMes : undefined}
+      etiquetaMes={sesion.rol === 'ADMIN' ? etiquetaMes : undefined}
+      verTodosTicketsUrl={verTodosTicketsUrl}
+      initialUsuarios={sesion.rol === 'ADMIN' ? usuarios : undefined}
+      grupos={sesion.rol === 'ADMIN' ? grupos : undefined}
+      initialTransportistasGestion={sesion.rol === 'ADMIN' ? [] : undefined}
+      misGruposConDelegado={sesion.rol === 'APROBADOR' ? misGruposConDelegado : []}
+      usuariosConFacultad={sesion.rol === 'APROBADOR' ? usuariosConFacultad : []}
     />
   );
 }

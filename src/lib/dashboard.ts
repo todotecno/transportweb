@@ -1,4 +1,7 @@
 import { prisma } from '@/lib/prisma';
+import { Rol } from '@prisma/client';
+
+type RolAprobacion = Exclude<Rol, 'NORMAL' | 'ADMINISTRACION'>;
 
 /**
  * Select compartido de los dashboards de revisión (aprobador y admin):
@@ -95,6 +98,15 @@ export async function getGrupos() {
 /** Transportistas completos para la gestión de transportistas del admin */
 export async function getTransportistasAdmin() {
   return prisma.transportista.findMany({ orderBy: { nombre: 'asc' } });
+}
+
+/** Usuarios con facultad de aprobación (APROBADOR o ADMIN) para selectors de delegación */
+export async function getUsuariosConFacultadAprobacion() {
+  return prisma.usuario.findMany({
+    where: { rol: { in: ['APROBADOR', 'ADMIN'] } },
+    select: { id: true, nombre: true, email: true, rol: true },
+    orderBy: { nombre: 'asc' },
+  }) as Promise<Array<{ id: string; nombre: string; email: string; rol: RolAprobacion }>>;
 }
 
 /**

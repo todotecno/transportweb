@@ -4,6 +4,7 @@ import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { Rol } from '@prisma/client';
 import AddressAutocomplete from '../usuario/AddressAutocomplete';
 import DateTimeInput from '../usuario/DateTimeInput';
 import UsuariosAdminClient, {
@@ -13,6 +14,9 @@ import UsuariosAdminClient, {
 import TransportistasAdminClient, {
   TransportistaAdmin,
 } from '../admin/transportistas/TransportistasAdminClient';
+import GruposAprobadoresClient, {
+  UsuarioConFacultad as UsuarioConFacultadGrupos,
+} from '../admin/grupos/GruposAprobadoresClient';
 
 const MapPicker = dynamic(() => import('../usuario/MapPicker'), { ssr: false });
 
@@ -35,6 +39,21 @@ export interface TicketRevisar {
   creador: { nombre: string; email: string; grupoId: string | null };
   transportista: { nombre: string; mail: string };
   aprobador: { nombre: string; email: string } | null;
+}
+
+type RolAprobacion = Exclude<Rol, 'NORMAL' | 'ADMINISTRACION'>;
+
+export interface UsuarioConFacultad {
+  id: string;
+  nombre: string;
+  email: string;
+  rol: RolAprobacion;
+}
+
+export interface GrupoConDelegado {
+  id: string;
+  nombre: string;
+  delegado: UsuarioConFacultad | null;
 }
 
 export interface TicketPropio {
@@ -66,7 +85,7 @@ interface DashboardAprobadorClientProps {
   initialTransportistas: Transportista[];
   initialTicketsPropios: TicketPropio[];
   usuarioNombre: string;
-  usuarioRol: 'APROBADOR' | 'ADMIN';
+  usuarioRol: Rol;
   /** Solo el dashboard admin: título del panel (por defecto "Panel de Aprobación"). */
   tituloPanel?: string;
   /** Solo el dashboard admin: resumen de tickets ACEPTADOS del mes actual. */
@@ -81,6 +100,10 @@ interface DashboardAprobadorClientProps {
   grupos?: GrupoAdmin[];
   /** Solo el dashboard admin: transportistas para la pestaña "Transportistas" (alta + edición). */
   initialTransportistasGestion?: TransportistaAdmin[];
+  /** Grupos donde el usuario es aprobador titular, con su delegado actual (para la pestaña Delegación). */
+  misGruposConDelegado?: GrupoConDelegado[];
+  /** Usuarios con facultad de aprobación (APROBADOR/ADMIN) para elegir delegado. */
+  usuariosConFacultad?: UsuarioConFacultad[];
 }
 
 type EstadoTicket = 'PENDIENTE' | 'ACEPTADO' | 'DENEGADO';
@@ -150,9 +173,11 @@ export default function DashboardAprobadorClient({
   initialUsuarios,
   grupos,
   initialTransportistasGestion,
+  misGruposConDelegado = [],
+  usuariosConFacultad = [],
 }: DashboardAprobadorClientProps) {
   const [activeTab, setActiveTab] = useState<
-    'revision' | 'mi-transporte' | 'usuarios' | 'transportistas'
+    'revision' | 'mi-transporte' | 'usuarios' | 'transportistas' | 'delegacion' | 'grupos'
   >('revision');
   const [ticketsPendientes, setTicketsPendientes] = useState(initialPendientes);
   const [detalleTicket, setDetalleTicket] = useState<TicketRevisar | null>(null);
@@ -179,6 +204,12 @@ export default function DashboardAprobadorClient({
   });
   const [errors, setErrors] = useState<Partial<FormData>>({});
   const [mapMode, setMapMode] = useState<'origen' | 'destino' | null>(null);
+
+  // Delegación
+  const [delegacionModalAbierto, setDelegacionModalAbierto] = useState<GrupoConDelegado | null>(null);
+  const [delegadoSeleccionado, setDelegadoSeleccionado] = useState<string>('');
+  const [guardandoDelegacion, setGuardandoDelegacion] = useState(false);
+  const [errorDelegacion, setErrorDelegacion] = useState<string | null>(null);
 
   const pathname = usePathname();
 
@@ -327,6 +358,57 @@ export default function DashboardAprobadorClient({
     setMapMode(null);
   };
 
+  // --- Delegación ---
+  const abrirDelegacion = (grupo: GrupoConDelegado) => {
+    setDelegacionModalAbierto(grupo);
+    setDelegadoSeleccionado(grupo.delegado?.id ?? '');
+    setErrorDelegacion(null);
+  };
+
+  const cerrarDelegacion = () => {
+    setDelegacionModalAbierto(null);
+    setDelegadoSeleccionado('');
+    setErrorDelegacion(null);
+  };
+
+  const guardarDelegacion = async () => {
+    if (!delegacionModalAbierto) return;
+    setGuardandoDelegacion(true);
+    setErrorDelegacion(null);
+    try {
+      const res = await fetch(`/api/grupos/${delegacionModalAbierto.id}/delegado`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ delegadoId: delegadoSeleccionado || null }),
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        if (res.status === 401 || res.status === 503) {
+          alert('Sesión no válida o base de datos no disponible. Verifica tu conexión y reintenta.');
+          setGuardandoDelegacion(false);
+          return;
+        }
+        throw new Error(data?.message || `No se pudo actualizar la delegación (HTTP ${res.status})`);
+      }
+      const actualizado = await res.json();
+      // Actualizar la lista local
+      setExito(
+        actualizado.delegado
+          ? `Delegación asignada a ${actualizado.delegado.nombre} en el grupo "${actualizado.grupo.nombre}".`
+          : `Delegación quitada del grupo "${actualizado.grupo.nombre}".`
+      );
+      // Recargar la página para reflejar cambios (o actualizar estado local)
+      // Por simplicidad recargamos; en producción se actualizaría el estado local
+      window.location.reload();
+    } catch (e) {
+      setErrorDelegacion(e instanceof Error ? e.message : 'Error al guardar la delegación');
+    } finally {
+      setGuardandoDelegacion(false);
+    }
+  };
+  // --- Fin Delegación ---
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="mb-6">
@@ -336,12 +418,20 @@ export default function DashboardAprobadorClient({
               {tituloPanel ?? 'Panel de Aprobación'}
             </span>
             {usuarioRol === 'ADMIN' && pathname !== '/dashboard/admin' && (
-              <Link
-                href="/dashboard/admin"
-                className="rounded-lg bg-purple-100 px-3 py-1 text-xs font-medium text-purple-700 hover:bg-purple-200"
-              >
-                Panel de Administración
-              </Link>
+              <>
+                <Link
+                  href="/dashboard/admin"
+                  className="rounded-lg bg-purple-100 px-3 py-1 text-xs font-medium text-purple-700 hover:bg-purple-200"
+                >
+                  Panel de Administración
+                </Link>
+                <Link
+                  href="/dashboard/admin/grupos"
+                  className="rounded-lg bg-blue-100 px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-200"
+                >
+                  Grupos
+                </Link>
+              </>
             )}
           </div>
           <div className="flex items-center gap-3">
@@ -470,6 +560,40 @@ export default function DashboardAprobadorClient({
                   Transportistas
                 </button>
               </>
+            )}
+            {/* Pestaña Delegación: solo para APROBADOR (el ADMIN usa la gestión completa en /dashboard/admin) */}
+            {usuarioRol === 'APROBADOR' && misGruposConDelegado.length > 0 && (
+              <button
+                onClick={() => setActiveTab('delegacion')}
+                className={`flex items-center gap-2 border-b-2 px-1 py-4 text-sm font-medium transition-colors ${activeTab === 'delegacion' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'}`}
+              >
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+                  />
+                </svg>
+                Delegación
+              </button>
+            )}
+            {/* Pestaña Grupos: solo para ADMIN */}
+            {usuarioRol === 'ADMIN' && grupos && grupos.length > 0 && (
+              <button
+                onClick={() => setActiveTab('grupos')}
+                className={`flex items-center gap-2 border-b-2 px-1 py-4 text-sm font-medium transition-colors ${activeTab === 'grupos' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'}`}
+              >
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 6h16M4 10h16M4 14h16M4 18h16"
+                  />
+                </svg>
+                Grupos
+              </button>
             )}
           </nav>
         </div>
@@ -876,6 +1000,73 @@ export default function DashboardAprobadorClient({
             </div>
           )}
 
+        {activeTab === 'delegacion' && usuarioRol === 'APROBADOR' && (
+          <div>
+            <h2 className="mb-6 text-2xl font-bold text-gray-900">Delegar mis grupos</h2>
+            <p className="mb-6 text-sm text-gray-600">
+              Seleccioná un delegado para cada grupo donde sos aprobador titular. Mientras haya un delegado activo,
+              los tickets de ese grupo aparecerán también en el dashboard del delegado.
+            </p>
+            <div className="space-y-4">
+              {misGruposConDelegado.map((grupo) => (
+                <div key={grupo.id} className="rounded-xl border bg-white p-5 shadow-sm">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-900">{grupo.nombre}</h3>
+                      <p className="mt-1 text-sm text-gray-600">
+                        {grupo.delegado ? (
+                          <>
+                            Delegado actual: <strong>{grupo.delegado.nombre}</strong> ({grupo.delegado.email})
+                          </>
+                        ) : (
+                          <span className="text-gray-400">Sin delegado asignado</span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => abrirDelegacion(grupo)}
+                      className="whitespace-nowrap rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                    >
+                      {grupo.delegado ? 'Cambiar delegado' : 'Asignar delegado'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {misGruposConDelegado.length === 0 && (
+                <div className="rounded-xl border bg-white p-12 text-center">
+                  <svg
+                    className="mx-auto h-12 w-12 text-gray-400"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      className="stroke-linecap round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+                    />
+                  </svg>
+                  <h3 className="mt-2 text-sm font-medium text-gray-900">No tenés grupos asignados</h3>
+                  <p className="mt-1 text-sm text-gray-500">
+                    Cuando un admin te asigne como aprobador titular de un grupo, aparecerá acá para poder delegarlo.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'grupos' && usuarioRol === 'ADMIN' && grupos && usuariosConFacultad && (
+          <div>
+            <h2 className="mb-6 text-2xl font-bold text-gray-900">Gestión de Aprobadores por Grupo</h2>
+            <GruposAprobadoresClient
+              grupos={grupos}
+              usuariosConFacultad={usuariosConFacultad as UsuarioConFacultadGrupos[]}
+            />
+          </div>
+        )}
+
         {detalleTicket && (
           <div
             className="fixed inset-0 z-50 overflow-y-auto"
@@ -1082,6 +1273,89 @@ export default function DashboardAprobadorClient({
                     </button>
                   </div>
                 </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {delegacionModalAbierto && (
+          <div
+            className="fixed inset-0 z-50 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delegacion-modal-title"
+          >
+            <div className="flex min-h-full items-center justify-center p-4">
+              <div className="fixed inset-0 bg-black/50" onClick={cerrarDelegacion} />
+              <div className="relative w-full max-w-md rounded-xl bg-white shadow-xl">
+                <div className="flex items-center justify-between border-b p-4">
+                  <h3 id="delegacion-modal-title" className="text-lg font-semibold text-gray-900">
+                    {delegacionModalAbierto.delegado ? 'Cambiar delegado' : 'Asignar delegado'}
+                  </h3>
+                  <button onClick={cerrarDelegacion} className="text-gray-400 hover:text-gray-500">
+                    <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M6 18L18 6M6 6l12 12"
+                      />
+                    </svg>
+                  </button>
+                </div>
+                <div className="p-4 space-y-4">
+                  <p className="text-sm text-gray-600">
+                    Grupo: <strong>{delegacionModalAbierto.nombre}</strong>
+                  </p>
+                  <p className="text-sm text-gray-600">
+                    {delegacionModalAbierto.delegado
+                      ? `Delegado actual: ${delegacionModalAbierto.delegado.nombre} (${delegacionModalAbierto.delegado.email})`
+                      : 'Actualmente no hay delegado asignado.'}
+                  </p>
+                  <div>
+                    <label
+                      htmlFor="delegado-select"
+                      className="mb-1 block text-sm font-medium text-gray-700"
+                    >
+                      Nuevo delegado <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      id="delegado-select"
+                      value={delegadoSeleccionado}
+                      onChange={(e) => setDelegadoSeleccionado(e.target.value)}
+                      className={`w-full rounded-lg border bg-white px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errorDelegacion ? 'border-red-500' : 'border-gray-300'
+                      }`}
+                    >
+                      <option value="">— Quitar delegado —</option>
+                      {usuariosConFacultad
+                        .filter((u) => u.id !== delegacionModalAbierto.delegado?.id)
+                        .map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.nombre} ({u.email}) — {u.rol}
+                          </option>
+                        ))}
+                    </select>
+                    {errorDelegacion && <p className="mt-1 text-sm text-red-600">{errorDelegacion}</p>}
+                  </div>
+                  <div className="flex justify-end gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={cerrarDelegacion}
+                      className="rounded-lg bg-gray-100 px-4 py-2 font-medium text-gray-700 hover:bg-gray-200"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={guardandoDelegacion || !delegadoSeleccionado}
+                      onClick={guardarDelegacion}
+                      className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {guardandoDelegacion ? 'Guardando...' : 'Guardar'}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
