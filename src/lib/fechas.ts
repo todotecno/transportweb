@@ -133,3 +133,29 @@ export function getRangoMesActual(): { inicioMes: Date; finMes: Date; etiquetaMe
     etiquetaMes: getEtiquetaMesActual(),
   };
 }
+
+/**
+ * Rango de un día específico en la zona horaria de la app.
+ * Devuelve { inicio: Date, fin: Date } para el día completo.
+ * Usa APP_TIMEZONE para consistencia.
+ */
+export function rangoDiaEnZona(iso: string): { inicio: Date; fin: Date } {
+  const d = new Date(iso);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: APP_TIMEZONE,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value])
+  );
+  const year = parseInt(parts.year, 10);
+  const month = parseInt(parts.month, 10);
+  const day = parseInt(parts.day, 10);
+  const inicio = new Date(Date.UTC(year, month - 1, day));
+  const fin = new Date(Date.UTC(year, month - 1, day, 23, 59, 59));
+  return { inicio, fin };
+}

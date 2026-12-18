@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import type { Prisma } from '@prisma/client';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
@@ -97,6 +97,7 @@ export async function GET(request: NextRequest) {
     const buffer = await workbook.xlsx.writeBuffer();
     const ahora = new Date();
     // Usar APP_TIMEZONE para el nombre del archivo
+    // hourCycle: 'h23' ensures 00-23 format (prevents AM/PM loss)
     const partes = new Intl.DateTimeFormat('en-US', {
       timeZone: APP_TIMEZONE,
       year: 'numeric',
@@ -104,6 +105,7 @@ export async function GET(request: NextRequest) {
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
+      hourCycle: 'h23',
     })
       .formatToParts(ahora)
       .reduce(

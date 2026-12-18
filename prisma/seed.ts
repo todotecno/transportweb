@@ -140,13 +140,13 @@ async function main() {
 }
 
 main()
-  .then(() => {
-    process.exit(0);
-  })
   .catch((e) => {
     console.error(e);
     process.exitCode = 1;
   })
-  .finally(() => {
-    prisma.$disconnect();
+  .finally(async () => {
+    await prisma.$disconnect();
+  })
+  .then(() => {
+    // Allow process to exit cleanly after disconnection
   });

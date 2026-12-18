@@ -38,6 +38,15 @@ function rolClase(rol: UsuarioConFacultad['rol']): string {
   return rol === 'ADMIN' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800';
 }
 
+/** Helper to get current user info for the edit mode disabled select option */
+function getUsuarioInfo(
+  usuarios: UsuarioConFacultad[],
+  id: string
+): { nombre: string; email: string; rol: UsuarioConFacultad['rol'] } | null {
+  const u = usuarios.find((user) => user.id === id);
+  return u ? { nombre: u.nombre, email: u.email, rol: u.rol } : null;
+}
+
 export default function GruposAprobadoresClient({
   grupos: gruposIniciales,
   usuariosConFacultad: usuariosIniciales,
@@ -399,10 +408,14 @@ export default function GruposAprobadoresClient({
                     <option value="">Seleccioná un aprobador</option>
                     {/* En modo editar, mostrar el titular actual (deshabilitado) */}
                     {modalAbierto === 'editar' && aprobadorId && (
-                      <option value={aprobadorId} disabled>
-                        {usuariosConFacultad.find((u) => u.id === aprobadorId)?.nombre} (
-                        {usuariosConFacultad.find((u) => u.id === aprobadorId)?.email}) — {usuariosConFacultad.find((u) => u.id === aprobadorId)?.rol ? rolLabel(usuariosConFacultad.find((u) => u.id === aprobadorId)!.rol) : 'Titular'} (actual)
-                      </option>
+                      (() => {
+                        const info = getUsuarioInfo(usuariosConFacultad, aprobadorId);
+                        return (
+                          <option value={aprobadorId} disabled>
+                            {info?.nombre} ({info?.email}) — {info?.rol ? rolLabel(info.rol) : 'Titular'} (actual)
+                          </option>
+                        );
+                      })()
                     )}
                     {usuariosDisponibles.map((u) => (
                       <option key={u.id} value={u.id}>

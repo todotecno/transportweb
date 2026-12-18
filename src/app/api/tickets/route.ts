@@ -18,33 +18,77 @@ interface CreateTicketBody {
   observaciones?: string;
 }
 
-function validarTicket(body: unknown): body is CreateTicketBody {
-  if (!body || typeof body !== 'object') return false;
+interface ValidationError {
+  valido: false;
+  mensaje: string;
+}
+
+function validarCampoObligatorio(
+  valor: unknown,
+  nombreCampo: string
+): true | ValidationError {
+  if (typeof valor !== 'string' || valor.trim().length === 0) {
+    return { valido: false, mensaje: `${nombreCampo} es obligatorio` };
+  }
+  return true;
+}
+
+function validarCampoString(
+  valor: unknown,
+  nombreCampo: string,
+  maxLength: number
+): true | ValidationError {
+  if (typeof valor === 'string' && valor.length > maxLength) {
+    return { valido: false, mensaje: `${nombreCampo} no puede exceder ${maxLength} caracteres` };
+  }
+  return true;
+}
+
+function validarTicket(body: unknown): true | ValidationError {
+  if (!body || typeof body !== 'object') {
+    return { valido: false, mensaje: 'El cuerpo de la petición debe ser un objeto' };
+  }
   const b = body as Record<string, unknown>;
-  
+
   // Validar campos obligatorios básicos
-  if (
-    !(typeof b.transportistaId === 'string' && b.transportistaId.length > 0) ||
-    !(typeof b.origen === 'string' && b.origen.trim().length > 0) ||
-    !(typeof b.destino === 'string' && b.destino.trim().length > 0) ||
-    !(typeof b.fechaHora === 'string' && !isNaN(Date.parse(b.fechaHora))) ||
-    !(typeof b.motivo === 'string' && b.motivo.trim().length > 0)
-  ) {
-    return false;
+  const transportistaValido = validarCampoObligatorio(b.transportistaId, 'El transportista');
+  if (transportistaValido !== true) return transportistaValido;
+
+  const origenValido = validarCampoObligatorio(b.origen, 'El origen');
+  if (origenValido !== true) return origenValido;
+
+  const destinoValido = validarCampoObligatorio(b.destino, 'El destino');
+  if (destinoValido !== true) return destinoValido;
+
+  const fechaValido = validarCampoObligatorio(b.fechaHora, 'La fecha y hora');
+  if (fechaValido !== true) return fechaValido;
+
+  if (typeof b.fechaHora !== 'string' || isNaN(Date.parse(b.fechaHora))) {
+    return { valido: false, mensaje: 'La fecha y hora no es válida' };
   }
 
+  const motivoValido = validarCampoObligatorio(b.motivo, 'El motivo');
+  if (motivoValido !== true) return motivoValido;
+
   // Validar LONGITUDES: string < 200 chars
-  if (b.origen !== undefined && (b.origen as string).length > 200) return false;
-  if (b.destino !== undefined && (b.destino as string).length > 200) return false;
-  if (b.motivo !== undefined && (b.motivo as string).length > 500) return false;
-  if (b.observaciones !== undefined && (b.observaciones as string).length > 1000) return false;
+  const origenLong = validarCampoString(b.origen, 'El origen', 200);
+  if (origenLong !== true) return origenLong;
+
+  const destinoLong = validarCampoString(b.destino, 'El destino', 200);
+  if (destinoLong !== true) return destinoLong;
+
+  const motivoLong = validarCampoString(b.motivo, 'El motivo', 500);
+  if (motivoLong !== true) return motivoLong;
+
+  const observacionesLong = validarCampoString(b.observaciones, 'Las observaciones', 1000);
+  if (observacionesLong !== true) return observacionesLong;
 
   // Validar FECHA: no puede ser del pasado
   const fechaTicket = new Date(b.fechaHora as string);
   const ahora = new Date();
   // Permitir fechas de hoy en adelante (con margen de 1 min para tolerancia)
   if (fechaTicket < new Date(ahora.getTime() - 60000)) {
-    return false;
+    return { valido: false, mensaje: 'La fecha no puede ser del pasado' };
   }
 
   // Validar LAT/LNG: rangos geográficos válidos
@@ -53,21 +97,35 @@ function validarTicket(body: unknown): body is CreateTicketBody {
   const latDestino = b.destinoLat;
   const lngDestino = b.destinoLng;
 
-  if (
-    (latOrigen !== undefined && latOrigen !== null && ((latOrigen as number) < -90 || (latOrigen as number) > 90)) ||
-    (lngOrigen !== undefined && lngOrigen !== null && ((lngOrigen as number) < -180 || (lngOrigen as number) > 180)) ||
-    (latDestino !== undefined && latDestino !== null && ((latDestino as number) < -90 || (latDestino as number) > 90)) ||
-    (lngDestino !== undefined && lngDestino !== null && ((lngDestino as number) < -180 || (lngDestino as number) > 180))
-  ) {
-    return false;
+  if (latOrigen !== undefined && latOrigen !== null && ((latOrigen as number) < -90 || (latOrigen as number) > 90)) {
+    return { valido: false, mensaje: 'La latitud de origen debe estar entre -90 y 90' };
+  }
+  if (lngOrigen !== undefined && lngOrigen !== null && ((lngOrigen as number) < -180 || (lngOrigen as number) > 180)) {
+    return { valido: false, mensaje: 'La longitud de origen debe estar entre -180 y 180' };
+  }
+  if (latDestino !== undefined && latDestino !== null && ((latDestino as number) < -90 || (latDestino as number) > 90)) {
+    return { valido: false, mensaje: 'La latitud de destino debe estar entre -90 y 90' };
+  }
+  if (lngDestino !== undefined && lngDestino !== null && ((lngDestino as number) < -180 || (lngDestino as number) > 180)) {
+    return { valido: false, mensaje: 'La longitud de destino debe estar entre -180 y 180' };
   }
 
   // Validar tipos opcionales
-  if (b.observaciones !== undefined && typeof b.observaciones !== 'string') return false;
-  if (latOrigen !== undefined && latOrigen !== null && typeof latOrigen !== 'number') return false;
-  if (lngOrigen !== undefined && lngOrigen !== null && typeof lngOrigen !== 'number') return false;
-  if (latDestino !== undefined && latDestino !== null && typeof latDestino !== 'number') return false;
-  if (lngDestino !== undefined && lngDestino !== null && typeof lngDestino !== 'number') return false;
+  if (b.observaciones !== undefined && typeof b.observaciones !== 'string') {
+    return { valido: false, mensaje: 'Las observaciones deben ser texto' };
+  }
+  if (latOrigen !== undefined && latOrigen !== null && typeof latOrigen !== 'number') {
+    return { valido: false, mensaje: 'La latitud de origen debe ser un número' };
+  }
+  if (lngOrigen !== undefined && lngOrigen !== null && typeof lngOrigen !== 'number') {
+    return { valido: false, mensaje: 'La longitud de origen debe ser un número' };
+  }
+  if (latDestino !== undefined && latDestino !== null && typeof latDestino !== 'number') {
+    return { valido: false, mensaje: 'La latitud de destino debe ser un número' };
+  }
+  if (lngDestino !== undefined && lngDestino !== null && typeof lngDestino !== 'number') {
+    return { valido: false, mensaje: 'La longitud de destino debe ser un número' };
+  }
 
   return true;
 }
@@ -95,13 +153,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!validarTicket(body)) {
-      return NextResponse.json({ message: 'Datos de ticket inválidos' }, { status: 400 });
+    const validacion = validarTicket(body);
+    if (validacion !== true) {
+      return NextResponse.json({ message: validacion.mensaje }, { status: 400 });
     }
+    // After validation passes, body is guaranteed to be CreateTicketBody
+    const ticketBody = body as CreateTicketBody;
 
     // Verificar que el transportista existe
     const transportista = await prisma.transportista.findUnique({
-      where: { id: body.transportistaId },
+      where: { id: ticketBody.transportistaId },
     });
 
     if (!transportista) {
@@ -109,23 +170,25 @@ export async function POST(request: NextRequest) {
     }
 
     // Titular y delegado (o admin si no hay grupo)
-    const destinatarios = await encontrarDestinatarios(sesion.grupoId);
+    // Always call encontrarDestinatarios with grupoId (even if null) to include fallback admins
+    const grupoIdForDestinatarios = sesion.grupoId ?? null;
+    const destinatarios = await encontrarDestinatarios(grupoIdForDestinatarios);
 
     // Crear el ticket: aprobadorId empieza nulo
     // (se quiere distinguir "asignado a un titular" de "quien lo resolvió")
     const ticket = await prisma.ticket.create({
       data: {
         creadorId: sesion.id,
-        transportistaId: body.transportistaId,
-        origen: body.origen.trim(),
-        origenLat: body.origenLat ?? null,
-        origenLng: body.origenLng ?? null,
-        destino: body.destino.trim(),
-        destinoLat: body.destinoLat ?? null,
-        destinoLng: body.destinoLng ?? null,
-        fechaHora: new Date(body.fechaHora),
-        motivo: body.motivo.trim(),
-        observaciones: body.observaciones?.trim() || null,
+        transportistaId: ticketBody.transportistaId,
+        origen: ticketBody.origen.trim(),
+        origenLat: ticketBody.origenLat ?? null,
+        origenLng: ticketBody.origenLng ?? null,
+        destino: ticketBody.destino.trim(),
+        destinoLat: ticketBody.destinoLat ?? null,
+        destinoLng: ticketBody.destinoLng ?? null,
+        fechaHora: new Date(ticketBody.fechaHora),
+        motivo: ticketBody.motivo.trim(),
+        observaciones: ticketBody.observaciones?.trim() || null,
         estado: 'PENDIENTE',
         // aprobadorId = null hasta que alguien lo resuelve
       },
@@ -153,24 +216,8 @@ export async function POST(request: NextRequest) {
     };
 
     // Determinar quiénes reciben el mail de creación:
-    // - Si hay grupo con titulares/delegados: notificar a todos los titulares y delegados
-    // - Si no hay grupo o no hay aprobadores: notificar a todos los ADMINs
-    // El ticket está PENDIENTE, así que el primer titular del grupo es quien lo resolverá,
-    // pero NOTIFICAMOS a todos los titulares y delegados del grupo.
-
-    // Si no hay DESTINATARIOS válidos, mailOk será false
-    // El primer titular es el resolutor; los demás son interesados
-    const aprobadorPrincipal = destinatarios.aprobador;
-    
-    // Titulares restantes (excluyendo al principal) son interesados
-    const titularesRestantes =
-      aprobadorPrincipal !== null
-        ? destinatarios.todosTitulares.filter(
-            (t) => t.id !== aprobadorPrincipal.id
-          )
-        : destinatarios.todosTitulares;
-
-    // Si no hay titulares ni delegados, el fallback es ADMINs
+    // Todos los titulares y delegados del grupo (si hay), o admins como fallback
+    // All recipients get "pendiente de tu aprobación" (no "interesado" distinction)
     const notificaciones =
       (destinatarios.todosTitulares.length > 0 ||
         destinatarios.todosDelegados.length > 0)
@@ -187,17 +234,10 @@ export async function POST(request: NextRequest) {
       );
     } else {
       const envios: Promise<boolean>[] = notificaciones.map((t: Destinatario) => {
-        // Si es el aprobador principal, no es interesado
-        // Si es titular restante o delegado, es interesado
-        const esInteresado =
-          (t.id !== aprobadorPrincipal?.id &&
-            titularesRestantes.some((ti) => ti.id === t.id)) ||
-          destinatarios.todosDelegados.some((d) => d.id === t.id);
-        
+        // All recipients are treated the same: they get "pendiente de tu aprobación"
         return mailTicketCreado({
           ...datosMail,
           aprobador: t,
-          esInteresado,
         });
       });
 

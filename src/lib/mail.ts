@@ -34,7 +34,7 @@ export interface TicketMailData {
 /** Extended mail data for ticket creation - includes flag for interesados (holders/delegates who just receive notification) */
 export interface TicketMailCreadoData extends TicketMailData {
   /** Indica si el destinatario es un interesado (titular/delegado que solo recibe notificación, no resuelve) */
-  esInteresado?: boolean;
+  // Removed: all recipients now get the same "pendiente de tu aprobación" message
 }
 
 const LABEL_ESTADO: Record<TicketMailData['estado'], string> = {
@@ -196,9 +196,7 @@ function htmlMail(cuerpo: string): string {
 /* ------------------------------------------------------------------ */
 
 /**
- * Ticket creado: avisa al APROBADOR asignado para que revise y resuelva.
- * Para los interesados (titulares/delegados que no son el resolutor),
- * se usa un cuerpo de mail diferente que solo notifica sin pedir acción.
+ * Ticket creado: avisa al TITULAR o DELEGADO asignado para que revise y resuelva.
  * Devuelve false si no hay aprobador asignado o si no se pudo enviar.
  */
 export async function mailTicketCreado(t: TicketMailCreadoData): Promise<boolean> {
@@ -207,12 +205,8 @@ export async function mailTicketCreado(t: TicketMailCreadoData): Promise<boolean
     return false;
   }
 
-  const saludo = t.esInteresado
-    ? `Hola ${esc(t.aprobador.nombre)},`
-    : `Hola ${esc(t.aprobador.nombre)},`;
-  const mensajePrincipal = t.esInteresado
-    ? `El usuario <strong>${esc(t.usuario.nombre)}</strong> creó un ticket de transporte que quedó pendiente. El ticket será resuelto por otro miembro del grupo.`
-    : `El usuario <strong>${esc(t.usuario.nombre)}</strong> creó un ticket de transporte que quedó pendiente de tu aprobación.`;
+  const saludo = `Hola ${esc(t.aprobador.nombre)},`;
+  const mensajePrincipal = `El usuario <strong>${esc(t.usuario.nombre)}</strong> creó un ticket de transporte que quedó pendiente de tu aprobación.`;
 
   const cuerpo = `
     ${saludo}
@@ -223,9 +217,7 @@ export async function mailTicketCreado(t: TicketMailCreadoData): Promise<boolean
 
   return enviarMail(
     [t.aprobador.email],
-    t.esInteresado
-      ? `Notificación: ticket de transporte #${t.numero}`
-      : `Nuevo ticket de transporte #${t.numero} pendiente de aprobación`,
+    `Nuevo ticket de transporte #${t.numero} pendiente de aprobación`,
     htmlMail(cuerpo)
   );
 }

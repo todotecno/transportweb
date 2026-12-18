@@ -180,6 +180,8 @@ export default function DashboardAprobadorClient({
   usuariosConFacultadGrupos = [],
   usuarioActualId,
 }: DashboardAprobadorClientProps) {
+  // Use usuarioActualId from props (passed from page), or empty string if not provided
+  const currentUserId = usuarioActualId ?? '';
   const [activeTab, setActiveTab] = useState<
     'revision' | 'mi-transporte' | 'usuarios' | 'transportistas' | 'delegacion' | 'grupos'
   >('revision');
@@ -1347,7 +1349,11 @@ export default function DashboardAprobadorClient({
                     >
                       <option value="">— Quitar delegado —</option>
                       {usuariosConFacultad
-                        .filter((u) => u.id !== delegacionModalAbierto.delegado?.id)
+                        .filter(
+                          (u) =>
+                            u.id !== delegacionModalAbierto.delegado?.id &&
+                            u.id !== currentUserId
+                        )
                         .map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.nombre} ({u.email}) — {u.rol}
