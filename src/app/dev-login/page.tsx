@@ -3,6 +3,7 @@ import { esDesarrollo } from '@/lib/auth';
 import { Rol } from '@prisma/client';
 import DevLoginForm from './DevLoginForm';
 import DbErrorBanner from './DbErrorBanner';
+export const dynamic = 'force-dynamic';
 
 async function getUsuariosPorRol() {
   // findMany por rol: se listan TODOS los usuarios de cada rol
