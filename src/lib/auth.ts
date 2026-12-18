@@ -18,9 +18,10 @@ let devSecretWarned = false;
 
 /**
  * Verifica si estamos en entorno de desarrollo.
+ * En producción, se puede activar con ALLOW_DEV_LOGIN=true (ideal para demos).
  */
 export function esDesarrollo(): boolean {
-  return process.env.NODE_ENV === 'development';
+  return process.env.NODE_ENV === 'development' || process.env.ALLOW_DEV_LOGIN === 'true';
 }
 
 /**

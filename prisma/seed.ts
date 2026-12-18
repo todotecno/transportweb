@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 
 /**
- * Seed de desarrollo.
+ * Seed de desarrollo para demo.
  *
  * Cubre los flujos relevantes:
  * - ADMIN: ve la bandeja completa (incluye tickets de usuarios sin grupo).
@@ -14,11 +14,11 @@ const prisma = new PrismaClient();
  * Nota: el sistema de acceso final es SSO (Google/Microsoft, ver Idea.txt).
  * No hay contraseñas: el login de desarrollo usa cookies de sesión firmadas.
  *
- * PRODUCCIÓN: este seed NO debe ejecutarse en producción.
+ * PRODUCCIÓN: este seed NO debe ejecutarse en producción, salvo para demos con RUN_SEED_IN_PROD=true.
  */
 async function main() {
-  // Guard: NO ejecutar seed en producción
-  if (process.env.NODE_ENV === 'production') {
+  // Guard: NO ejecutar seed en producción (excepto demos)
+  if (process.env.NODE_ENV === 'production' && process.env.RUN_SEED_IN_PROD !== 'true') {
     throw new Error('⚠️  El seed está deshabilitado en producción. Abortando.');
   }
 
@@ -37,7 +37,7 @@ async function main() {
   });
 
   // Create Admin (upsert para re-ejecución)
-  await prisma.usuario.upsert({
+  const admin = await prisma.usuario.upsert({
     where: { email: 'admin@example.com' },
     update: { nombre: 'Administrador', rol: 'ADMIN', grupoId: null },
     create: {
@@ -48,7 +48,7 @@ async function main() {
   });
 
   // Create ADMINISTRACION (upsert para permitir re-ejecución del seed)
-  await prisma.usuario.upsert({
+  const administracion = await prisma.usuario.upsert({
     where: { email: 'administracion@example.com' },
     update: { nombre: 'Administración', rol: 'ADMINISTRACION' },
     create: {
@@ -91,7 +91,7 @@ async function main() {
   });
 
   // Create Normal Users (con grupo) - upsert
-  await prisma.usuario.upsert({
+  const user1 = await prisma.usuario.upsert({
     where: { email: 'user1@example.com' },
     update: { nombre: 'Usuario 1', rol: 'NORMAL', grupoId: grupo.id },
     create: {
@@ -102,7 +102,7 @@ async function main() {
     },
   });
 
-  await prisma.usuario.upsert({
+  const user2 = await prisma.usuario.upsert({
     where: { email: 'user2@example.com' },
     update: { nombre: 'Usuario 2', rol: 'NORMAL', grupoId: grupo.id },
     create: {
@@ -114,7 +114,7 @@ async function main() {
   });
 
   // Create Normal User SIN grupo: sus tickets caen en la bandeja de un ADMIN - upsert
-  await prisma.usuario.upsert({
+  const user3 = await prisma.usuario.upsert({
     where: { email: 'user3@example.com' },
     update: { nombre: 'Usuario 3 (sin grupo)', rol: 'NORMAL', grupoId: null },
     create: {
@@ -125,7 +125,7 @@ async function main() {
   });
 
   // Create Transportista - upsert
-  await prisma.transportista.upsert({
+  const transportista = await prisma.transportista.upsert({
     where: { mail: 'info@express.com' },
     update: { nombre: 'Transportes Express', contactoMail: 'soporte@express.com', contactoTel: '123456789' },
     create: {
@@ -136,7 +136,85 @@ async function main() {
     },
   });
 
-  console.log('Seed completed successfully');
+  // Create Tickets for demo (varios estados y usuarios)
+  const ahora = new Date();
+  const unaHora = new Date(ahora.getTime() + 60 * 60 * 1000);
+
+  // Ticket PENDIENTE (user1) - aprobador: aprobador@example.com
+  await prisma.ticket.create({
+    data: {
+      creadorId: user1.id,
+      transportistaId: transportista.id,
+      origen: 'Palermo, Buenos Aires',
+      origenLat: -34.6037,
+      origenLng: -58.3817,
+      destino: 'Recoleta, Buenos Aires',
+      destinoLat: -34.6097,
+      destinoLng: -58.3841,
+      fechaHora: unaHora,
+      motivo: 'Reunión de negocios - entrega de documentos',
+      observaciones: 'Llevar bolsa con documentos importantes',
+      estado: 'PENDIENTE',
+    },
+  });
+
+  // Ticket ACEPTADO (user2) - aprobador: aprobador2@example.com (delegado)
+  await prisma.ticket.create({
+    data: {
+      creadorId: user2.id,
+      transportistaId: transportista.id,
+      origen: 'Belgrano, Buenos Aires',
+      origenLat: -34.5597,
+      origenLng: -58.4442,
+      destino: 'Microcentro, Buenos Aires',
+      destinoLat: -34.6037,
+      destinoLng: -58.3817,
+      fechaHora: ahora,
+      motivo: 'Traslado a oficina - entrega de mercadería',
+      observaciones: 'Paquetes: 3 cajas pequeñas',
+      estado: 'ACEPTADO',
+      aprobadorId: aprobador.id,
+    },
+  });
+
+  // Ticket PENDIENTE (user3 - sin grupo, va a ADMIN)
+  await prisma.ticket.create({
+    data: {
+      creadorId: user3.id,
+      transportistaId: transportista.id,
+      origen: 'San Telmo, Buenos Aires',
+      origenLat: -34.6066,
+      origenLng: -58.3738,
+      destino: 'Almagro, Buenos Aires',
+      destinoLat: -34.7662,
+      destinoLng: -58.4716,
+      fechaHora: new Date(ahora.getTime() + 2 * 60 * 60 * 1000),
+      motivo: 'Visita médica - traslado urgente',
+      estado: 'PENDIENTE',
+    },
+  });
+
+  // Ticket DENEGADO
+  await prisma.ticket.create({
+    data: {
+      creadorId: user1.id,
+      transportistaId: transportista.id,
+      origen: 'Cabaña, Buenos Aires',
+      origenLat: -34.5555,
+      origenLng: -58.4547,
+      destino: 'Villa Devoto, Buenos Aires',
+      destinoLat: -34.5889,
+      destinoLng: -58.4821,
+      fechaHora: new Date(ahora.getTime() + 24 * 60 * 60 * 1000),
+      motivo: 'Traslado fuera de horario',
+      observaciones: 'Viaje nocturno tardío',
+      estado: 'DENEGADO',
+      motivoRechazo: 'Fuera del horario de operación (solo 8hs a 18hs)',
+      aprobadorId: aprobador.id,
+    },
+  });
+
+  console.log('Seed completed successfully with users, transportista, grupo, grupo_aprobador, and tickets');
 }
 
 main()
