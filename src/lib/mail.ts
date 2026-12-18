@@ -11,6 +11,7 @@
  */
 
 import { createTransport, type Transporter } from 'nodemailer';
+import { APP_TIMEZONE } from '@/lib/fechas';
 
 /** Datos del ticket necesarios para armar los mails de notificación. */
 export interface TicketMailData {
@@ -28,6 +29,12 @@ export interface TicketMailData {
   aprobador?: { nombre: string; email: string } | null;
   /** Otros interesados (titulares y delegados del grupo, excluyendo al resolutor y al creador) */
   interesados?: { nombre: string; email: string }[];
+}
+
+/** Extended mail data for ticket creation - includes flag for interesados (holders/delegates who just receive notification) */
+export interface TicketMailCreadoData extends TicketMailData {
+  /** Indica si el destinatario es un interesado (titular/delegado que solo recibe notificación, no resuelve) */
+  esInteresado?: boolean;
 }
 
 const LABEL_ESTADO: Record<TicketMailData['estado'], string> = {
@@ -107,6 +114,7 @@ function linkTicket(numero: number): string {
 
 function fechaTexto(fecha: Date): string {
   return fecha.toLocaleString('es-AR', {
+    timeZone: APP_TIMEZONE,
     weekday: 'long',
     day: '2-digit',
     month: 'long',
@@ -189,24 +197,35 @@ function htmlMail(cuerpo: string): string {
 
 /**
  * Ticket creado: avisa al APROBADOR asignado para que revise y resuelva.
+ * Para los interesados (titulares/delegados que no son el resolutor),
+ * se usa un cuerpo de mail diferente que solo notifica sin pedir acción.
  * Devuelve false si no hay aprobador asignado o si no se pudo enviar.
  */
-export async function mailTicketCreado(t: TicketMailData): Promise<boolean> {
+export async function mailTicketCreado(t: TicketMailCreadoData): Promise<boolean> {
   if (!t.aprobador?.email) {
     console.warn(`[mail] Ticket #${t.numero} creado sin aprobador asignado; nadie fue notificado.`);
     return false;
   }
 
+  const saludo = t.esInteresado
+    ? `Hola ${esc(t.aprobador.nombre)},`
+    : `Hola ${esc(t.aprobador.nombre)},`;
+  const mensajePrincipal = t.esInteresado
+    ? `El usuario <strong>${esc(t.usuario.nombre)}</strong> creó un ticket de transporte que quedó pendiente. El ticket será resuelto por otro miembro del grupo.`
+    : `El usuario <strong>${esc(t.usuario.nombre)}</strong> creó un ticket de transporte que quedó pendiente de tu aprobación.`;
+
   const cuerpo = `
-    <p>Hola ${esc(t.aprobador.nombre)},</p>
-    <p>El usuario <strong>${esc(t.usuario.nombre)}</strong> creó un ticket de transporte que quedó pendiente de tu aprobación.</p>
+    ${saludo}
+    ${mensajePrincipal}
     ${htmlEncabezado(t)}
     ${htmlDatosViaje(t)}
   `;
 
   return enviarMail(
     [t.aprobador.email],
-    `Nuevo ticket de transporte #${t.numero} pendiente de aprobación`,
+    t.esInteresado
+      ? `Notificación: ticket de transporte #${t.numero}`
+      : `Nuevo ticket de transporte #${t.numero} pendiente de aprobación`,
     htmlMail(cuerpo)
   );
 }

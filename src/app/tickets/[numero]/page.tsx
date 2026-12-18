@@ -178,7 +178,7 @@ export default async function TicketDetallePage({
                 ticket.aprobador ? (
                   `${ticket.aprobador.nombre} (${ticket.aprobador.email})`
                 ) : (
-                  <span className="text-gray-400">Pendiente de asignación</span>
+                  <span className="text-gray-400">Pendiente de resolución</span>
                 )
               }
             />

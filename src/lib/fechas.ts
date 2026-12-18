@@ -60,30 +60,53 @@ export function getEtiquetaMesActual(): string {
 }
 
 /**
+ * Calcula el offset de milisegundos entre la fecha y el inicio del día
+ * en la zona horaria de la app.
+ * Este offset se usa para convertir fechas UTC a la zona horaria correcta.
+ */
+function offsetMs(d: Date): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: APP_TIMEZONE,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value])
+  );
+  return (
+    Date.UTC(
+      +parts.year,
+      +parts.month - 1,
+      +parts.day,
+      +parts.hour,
+      +parts.minute,
+      +parts.second
+    ) - Math.floor(d.getTime() / 1000) * 1000
+  );
+}
+
+/**
+ * Crea una fecha en la zona horaria de la app para el día dado.
+ * Usa offset para convertir de UTC a la zona horaria correcta.
+ */
+function zonaAUtc(anio: number, mes: number, dia: number): Date {
+  const guess = Date.UTC(anio, mes - 1, dia);
+  return new Date(guess - offsetMs(new Date(guess)));
+}
+
+/**
  * Rango de un mes específico en la zona horaria de la app.
  * `mes` va de 1 a 12. Usa APP_TIMEZONE para consistencia.
  */
 export function getRangoMes(anio: number, mes: number): { inicioMes: Date; finMes: Date } {
-  // Start of month in APP_TIMEZONE (00:00:00)
-  const inicioMes = new Date(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: APP_TIMEZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(Date.UTC(anio, mes - 1, 1))) + 'T00:00:00'
-  );
-
-  // End of month in APP_TIMEZONE (last day, 23:59:59.999)
-  const finMes = new Date(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: APP_TIMEZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(Date.UTC(anio, mes, 0))) + 'T23:59:59.999'
-  );
-
+  const inicioMes = zonaAUtc(anio, mes, 1);
+  const finMes = new Date(zonaAUtc(anio, mes + 1, 1).getTime() - 1);
   return { inicioMes, finMes };
 }
 
@@ -93,10 +116,17 @@ export function getRangoMes(anio: number, mes: number): { inicioMes: Date; finMe
  * Lo usa el resumen mensual del dashboard admin para contar tickets ACEPTADO.
  */
 export function getRangoMesActual(): { inicioMes: Date; finMes: Date; etiquetaMes: string } {
-  const { inicioMes, finMes } = getRangoMes(
-    new Date().getFullYear(),
-    new Date().getMonth() + 1
-  );
+  const ahora = new Date();
+  // Obtener año y mes en la zona horaria de la app
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: APP_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(ahora);
+  const anio = parseInt(parts.find((p) => p.type === 'year')!.value, 10);
+  const mes = parseInt(parts.find((p) => p.type === 'month')!.value, 10);
+
+  const { inicioMes, finMes } = getRangoMes(anio, mes);
   return {
     inicioMes,
     finMes,

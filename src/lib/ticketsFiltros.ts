@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { APP_TIMEZONE } from '@/lib/fechas';
 
 /**
  * Filtros de la lista de tickets del admin. El select y la validación de
@@ -90,8 +91,31 @@ export function whereDe(filtros: FiltrosValidados): Prisma.TicketWhereInput {
   if (filtros.desde || filtros.hasta) {
     where.fechaHora = {};
     // Hora local: el rango cubre de medianoche hasta fin de día
-    if (filtros.desde) where.fechaHora.gte = new Date(`${filtros.desde}T00:00:00`);
-    if (filtros.hasta) where.fechaHora.lte = new Date(`${filtros.hasta}T23:59:59.999`);
+    // Usar APP_TIMEZONE para consistencia con el resumen mensual
+    if (filtros.desde) {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: APP_TIMEZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date(`${filtros.desde}T00:00:00`));
+      const year = parseInt(parts.find((p) => p.type === 'year')!.value, 10);
+      const month = parseInt(parts.find((p) => p.type === 'month')!.value, 10);
+      const day = parseInt(parts.find((p) => p.type === 'day')!.value, 10);
+      where.fechaHora.gte = new Date(Date.UTC(year, month - 1, day));
+    }
+    if (filtros.hasta) {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: APP_TIMEZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date(`${filtros.hasta}T23:59:59.999`));
+      const year = parseInt(parts.find((p) => p.type === 'year')!.value, 10);
+      const month = parseInt(parts.find((p) => p.type === 'month')!.value, 10);
+      const day = parseInt(parts.find((p) => p.type === 'day')!.value, 10);
+      where.fechaHora.lte = new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
+    }
   }
   return where;
 }

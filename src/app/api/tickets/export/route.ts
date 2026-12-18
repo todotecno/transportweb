@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import type { Prisma } from '@prisma/client';
 import { esErrorDBNoDisponible, prisma } from '@/lib/prisma';
 import { getSesionActual } from '@/lib/auth';
-import { getRangoMes, formatFechaHoraExcel } from '@/lib/fechas';
+import { getRangoMes, formatFechaHoraExcel, APP_TIMEZONE } from '@/lib/fechas';
 import { SELECT_LISTADO } from '@/lib/ticketsFiltros';
 
 /**
@@ -15,10 +15,6 @@ import { SELECT_LISTADO } from '@/lib/ticketsFiltros';
  */
 
 const RE_MES = /^(\d{4})-(0[1-9]|1[0-2])$/;
-
-function pad2(n: number): string {
-  return n.toString().padStart(2, '0');
-}
 
 export async function GET(request: NextRequest) {
   try {
@@ -100,9 +96,31 @@ export async function GET(request: NextRequest) {
 
     const buffer = await workbook.xlsx.writeBuffer();
     const ahora = new Date();
+    // Usar APP_TIMEZONE para el nombre del archivo
+    const partes = new Intl.DateTimeFormat('en-US', {
+      timeZone: APP_TIMEZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+      .formatToParts(ahora)
+      .reduce(
+        (acc, p) => {
+          acc[p.type] = p.value;
+          return acc;
+        },
+        {} as Record<string, string>
+      );
+    const anio = partes.year;
+    const mes = partes.month;
+    const dia = partes.day;
+    const hora = partes.hour;
+    const minuto = partes.minute;
     const nombreArchivo = mesParam
       ? `tickets-mes-${mesParam}.xlsx`
-      : `tickets-${ahora.getFullYear()}-${pad2(ahora.getMonth() + 1)}-${pad2(ahora.getDate())}_${pad2(ahora.getHours())}-${pad2(ahora.getMinutes())}.xlsx`;
+      : `tickets-${anio}-${mes}-${dia}_${hora}-${minuto}.xlsx`;
 
     return new NextResponse(buffer as unknown as BodyInit, {
       headers: {

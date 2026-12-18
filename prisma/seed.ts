@@ -19,8 +19,7 @@ const prisma = new PrismaClient();
 async function main() {
   // Guard: NO ejecutar seed en producción
   if (process.env.NODE_ENV === 'production') {
-    console.warn('⚠️  El seed está deshabilitado en producción. Abortando.');
-    return;
+    throw new Error('⚠️  El seed está deshabilitado en producción. Abortando.');
   }
 
   // Clean existing data
@@ -142,12 +141,12 @@ async function main() {
 
 main()
   .then(() => {
-    console.log('Seed completed successfully');
+    process.exit(0);
   })
   .catch((e) => {
     console.error(e);
-    return Promise.reject(e);
+    process.exitCode = 1;
   })
-  .finally(async () => {
-    await prisma.$disconnect();
+  .finally(() => {
+    prisma.$disconnect();
   });

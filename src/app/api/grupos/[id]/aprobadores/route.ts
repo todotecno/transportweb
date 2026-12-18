@@ -10,28 +10,10 @@ interface PostAprobadorBody {
   delegadoId?: string | null;
 }
 
-interface PatchAprobadorBody {
-  /** Nuevo aprobador titular (solo admin puede cambiar al titular) */
-  aprobadorId?: string;
-  /** Nuevo delegado, o null para quitar la delegación */
-  delegadoId?: string | null;
-}
-
 function validarPost(body: unknown): body is PostAprobadorBody {
   if (!body || typeof body !== 'object') return false;
   const b = body as Record<string, unknown>;
   return typeof b.aprobadorId === 'string' && b.aprobadorId.trim().length > 0;
-}
-
-function validarPatch(body: unknown): body is PatchAprobadorBody {
-  if (!body || typeof body !== 'object') return false;
-  const b = body as Record<string, unknown>;
-  const tieneAprobador = b.aprobadorId !== undefined;
-  const tieneDelegado = b.delegadoId !== undefined;
-  if (!tieneAprobador && !tieneDelegado) return false;
-  if (tieneAprobador && !(typeof b.aprobadorId === 'string' && b.aprobadorId.trim().length > 0)) return false;
-  if (tieneDelegado && b.delegadoId !== null && !(typeof b.delegadoId === 'string' && b.delegadoId.trim().length > 0)) return false;
-  return true;
 }
 
 /**

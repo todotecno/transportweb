@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { Rol } from '@prisma/client';
-import { getRangoMes, getEtiquetaMesActual, getRangoMesActual as getRangoMesActualFechas } from '@/lib/fechas';
+import { getRangoMesActual } from '@/lib/fechas';
 
 type RolAprobacion = Exclude<Rol, 'NORMAL' | 'ADMINISTRACION'>;
 
@@ -156,7 +156,7 @@ export const SELECT_TICKETS_MES = {
  * Lo usa el dashboard de ADMINISTRACION.
  */
 export async function getTicketsMesActual() {
-  const { inicioMes, finMes } = getRangoMesActualFechas();
+  const { inicioMes, finMes } = getRangoMesActual();
   return prisma.ticket.findMany({
     where: {
       fechaHora: { gte: inicioMes, lte: finMes },

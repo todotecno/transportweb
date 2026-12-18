@@ -159,15 +159,25 @@ export async function POST(request: NextRequest) {
     // pero NOTIFICAMOS a todos los titulares y delegados del grupo.
 
     // Si no hay DESTINATARIOS válidos, mailOk será false
-    const todosDestinatarios = [
-      ...destinatarios.todosTitulares,
-      ...destinatarios.todosDelegados,
-    ];
+    // El primer titular es el resolutor; los demás son interesados
+    const aprobadorPrincipal = destinatarios.aprobador;
+    
+    // Titulares restantes (excluyendo al principal) son interesados
+    const titularesRestantes =
+      aprobadorPrincipal !== null
+        ? destinatarios.todosTitulares.filter(
+            (t) => t.id !== aprobadorPrincipal.id
+          )
+        : destinatarios.todosTitulares;
 
     // Si no hay titulares ni delegados, el fallback es ADMINs
     const notificaciones =
-      todosDestinatarios.length > 0
-        ? todosDestinatarios
+      (destinatarios.todosTitulares.length > 0 ||
+        destinatarios.todosDelegados.length > 0)
+        ? [
+            ...destinatarios.todosTitulares,
+            ...destinatarios.todosDelegados,
+          ]
         : destinatarios.todosAdmins;
 
     if (notificaciones.length === 0) {
@@ -177,9 +187,17 @@ export async function POST(request: NextRequest) {
       );
     } else {
       const envios: Promise<boolean>[] = notificaciones.map((t: Destinatario) => {
+        // Si es el aprobador principal, no es interesado
+        // Si es titular restante o delegado, es interesado
+        const esInteresado =
+          (t.id !== aprobadorPrincipal?.id &&
+            titularesRestantes.some((ti) => ti.id === t.id)) ||
+          destinatarios.todosDelegados.some((d) => d.id === t.id);
+        
         return mailTicketCreado({
           ...datosMail,
           aprobador: t,
+          esInteresado,
         });
       });
 

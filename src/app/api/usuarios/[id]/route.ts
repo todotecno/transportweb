@@ -154,8 +154,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         // aprobadores" y tickets huérfanos sin aprobador válido.
         // Se limpia en la misma transacción que el cambio:
         //  - si es el aprobador TITULAR y el grupo tiene un DELEGADO con
-        //    facultad de aprobación (APROBADOR o ADMIN), el delegado se promueve
-        //    a titular: el grupo conserva su aprobador efectivo y el delegado
+        //    facultad de aprobación (APROBADOR o ADMIN), el delegado hereda la titularidad:
+        //    el grupo conserva su aprobador efectivo y el delegado
         //    sigue viendo/resolviendo los tickets del grupo.
         //  - si es titular y no hay delegado válido, la fila se borra y los
         //    tickets del grupo caen en la bandeja de un ADMIN.

@@ -14,9 +14,7 @@ import UsuariosAdminClient, {
 import TransportistasAdminClient, {
   TransportistaAdmin,
 } from '../admin/transportistas/TransportistasAdminClient';
-import GruposAprobadoresClient, {
-  UsuarioConFacultad as UsuarioConFacultadGrupos,
-} from '../admin/grupos/GruposAprobadoresClient';
+import GruposAprobadoresClient from '../admin/grupos/GruposAprobadoresClient';
 
 const MapPicker = dynamic(() => import('../usuario/MapPicker'), { ssr: false });
 

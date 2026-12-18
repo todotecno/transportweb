@@ -400,7 +400,8 @@ export default function GruposAprobadoresClient({
                     {/* En modo editar, mostrar el titular actual (deshabilitado) */}
                     {modalAbierto === 'editar' && aprobadorId && (
                       <option value={aprobadorId} disabled>
-                        {usuariosConFacultad.find(u => u.id === aprobadorId)?.nombre} ({usuariosConFacultad.find(u => u.id === aprobadorId)?.email}) — {rolLabel(usuariosConFacultad.find(u => u.id === aprobadorId)?.rol as any)} (actual)
+                        {usuariosConFacultad.find((u) => u.id === aprobadorId)?.nombre} (
+                        {usuariosConFacultad.find((u) => u.id === aprobadorId)?.email}) — {usuariosConFacultad.find((u) => u.id === aprobadorId)?.rol ? rolLabel(usuariosConFacultad.find((u) => u.id === aprobadorId)!.rol) : 'Titular'} (actual)
                       </option>
                     )}
                     {usuariosDisponibles.map((u) => (
